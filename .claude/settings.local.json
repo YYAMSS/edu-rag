@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(& \"D:\\\\Program Files\\\\Anaconda\\\\python.exe\" -m pip install langgraph neo4j motor pymilvus redis httpx pydantic-settings -q 2>&1)",
+      "PowerShell(& \"D:\\\\Program Files\\\\Anaconda\\\\python.exe\" -m pip install fastapi uvicorn sqlalchemy aiomysql -q 2>&1)",
+      "PowerShell(docker info *)",
+      "PowerShell(Test-Path *)",
+      "PowerShell(Stop-Process *)",
+      "PowerShell(Get-Process *)",
+      "PowerShell(taskkill *)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(Start-Process \"D:\\\\Docker\\\\frontend\\\\Docker Desktop.exe\" ; Write-Host \"Docker Desktop starting...\")",
+      "PowerShell(wsl -l -v)",
+      "PowerShell(docker --version 2>&1; docker ps 2>&1)",
+      "PowerShell(Write-Output \"Waiting for Milvus to become healthy...\"; $i=0; while \\($i -lt 12\\) { Start-Sleep 10; $status = \\(docker inspect -f '{{.State.Health.Status}}' edu-rag-milvus 2>&1\\); Write-Output \"Attempt $\\($i+1\\): $status\"; if \\($status -eq \"healthy\"\\) { break }; $i++ }; docker ps --filter \"name=edu-rag\" --format \"table {{.Names}}\\\\t{{.Status}}\")",
+      "PowerShell(docker exec edu-rag-milvus *)",
+      "PowerShell(Write-Output \"Waiting for Milvus to become healthy...\"; $i=0; while \\($i -lt 15\\) { Start-Sleep 15; $status = \\(docker inspect -f '{{.State.Health.Status}}' edu-rag-milvus 2>&1\\); Write-Output \"Attempt $\\($i+1\\): $status\"; if \\($status -eq \"healthy\"\\) { break }; $i++ }; docker ps --filter \"name=edu-rag\" --format \"table {{.Names}}\\\\t{{.Status}}\")",
+      "PowerShell(Write-Output \"Waiting for Milvus \\(can take 5+ min\\)...\"; $i=0; while \\($i -lt 20\\) { Start-Sleep 15; $status = \\(docker inspect -f '{{.State.Health.Status}}' edu-rag-milvus 2>&1\\); Write-Output \"Attempt $\\($i+1\\) \\($\\(Get-Date -Format 'HH:mm:ss'\\)\\): $status\"; if \\($status -eq \"healthy\"\\) { break }; $i++ }; docker ps --filter \"name=edu-rag\" --format \"table {{.Names}}\\\\t{{.Status}}\")",
+      "PowerShell($restarts = docker inspect -f '{{.RestartCount}}' edu-rag-milvus; Write-Output \"Restart count: $restarts\"; docker logs edu-rag-milvus --tail 20 2>&1)",
+      "PowerShell(Write-Output \"Waiting for Milvus health...\"; $i=0; while \\($i -lt 20\\) { Start-Sleep 15; $status = \\(docker inspect -f '{{.State.Health.Status}}' edu-rag-milvus 2>&1\\); Write-Output \"Attempt $\\($i+1\\) \\($\\(Get-Date -Format 'HH:mm:ss'\\)\\): $status\"; if \\($status -eq \"healthy\"\\) { break }; $i++ }; docker ps --filter \"name=edu-rag\" --format \"table {{.Names}}\\\\t{{.Status}}\")",
+      "PowerShell(curl *)",
+      "PowerShell(docker exec edu-rag-minio *)",
+      "PowerShell(try { $r = Invoke-WebRequest -Uri \"http://localhost:9000/minio/health/live\" -UseBasicParsing -TimeoutSec 5; Write-Output \"Status: $\\($r.StatusCode\\)\" } catch { Write-Output \"Error: $_\" })",
+      "PowerShell(try { $r = Invoke-WebRequest -Uri \"http://localhost:5173\" -UseBasicParsing -TimeoutSec 5; Write-Output \"HTTP $\\($r.StatusCode\\) - OK\" } catch { Write-Output \"Error: $_\" })",
+      "PowerShell(Write-Output \"=== POST /api/v1/auth/login ===\"; try { $r = Invoke-RestMethod -Uri \"http://localhost:5173/api/v1/auth/login\" -Method Post -Headers @{\"Content-Type\"=\"application/json\"} -Body '{\"username\":\"test\",\"password\":\"test\"}'; $r | ConvertTo-Json -Depth 3 } catch { Write-Output \"Error: $_\" }; Write-Output \"`n=== GET /api/v1/auth/me ===\"; try { $r = Invoke-RestMethod -Uri \"http://localhost:5173/api/v1/auth/me\" -Headers @{\"Authorization\"=\"Bearer fake\"} -Method Get; $r | ConvertTo-Json -Depth 3 } catch { Write-Output \"Error: $_\" })",
+      "PowerShell(pip show *)",
+      "PowerShell(docker run *)",
+      "PowerShell(Get-ChildItem D:\\\\model\\\\bge-m3 -Recurse | Measure-Object -Property Length -Sum | Select-Object Count, @{N=\"SizeMB\";E={[math]::Round\\($_.Sum/1MB,1\\)}}; Get-ChildItem D:\\\\model\\\\bge-m3 | Select-Object Name, @{N=\"SizeMB\";E={[math]::Round\\($_.Length/1MB,1\\)}})",
+      "WebSearch",
+      "PowerShell($size = \\(Get-ChildItem D:\\\\model\\\\bge-m3 -Recurse | Measure-Object -Property Length -Sum\\).Sum; Write-Output \"BGE-M3 模型: $\\([math]::Round\\($size/1GB,2\\)\\) GB\"; Write-Output \"文件列表:\"; Get-ChildItem D:\\\\model\\\\bge-m3 | Select-Object Name, @{N=\"SizeMB\";E={[math]::Round\\($_.Length/1MB,1\\)}} | Sort-Object SizeMB -Descending)"
+    ]
+  }
+}

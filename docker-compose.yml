@@ -1,0 +1,322 @@
+# ============================================================
+# 教育知识库 RAG 系统 — Docker Compose 部署
+#
+# 组件列表:
+#   基础设施: MySQL, Milvus, MinIO, Neo4j, Redis, MongoDB
+#   应用服务: ingestion-service, ingestion-worker, query-service
+#
+# 外部依赖(需单独部署):
+#   MinerU - PDF→Markdown 转换
+#   Office2MD - Office文档→Markdown 转换
+# ============================================================
+
+services:
+  # ──────────────────────────────────────
+  # 基础设施
+  # ──────────────────────────────────────
+
+  mysql:
+    image: mysql:8.0
+    container_name: edu-rag-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: edu_rag
+      MYSQL_USER: edu_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./edu_brain/init-scripts:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - edu-rag-net
+
+  milvus:
+    image: milvusdb/milvus:v2.4.17
+    container_name: edu-rag-milvus
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_USE_SSL: "false"
+      MINIO_BUCKET_NAME: a-bucket
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    volumes:
+      - milvus_data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - edu-rag-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: edu-rag-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - edu-rag-net
+
+  # MinIO 初始化 — 创建 bucket 并设置生命周期
+  minio-init:
+    image: minio/mc:latest
+    container_name: edu-rag-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD};
+      mc mb --ignore-existing local/edu-rag-raw;
+      mc mb --ignore-existing local/edu-rag-converted;
+      mc mb --ignore-existing local/edu-rag-parsed;
+      mc ilm rule add local/edu-rag-parsed --expire-days 30;
+      echo 'MinIO buckets initialized successfully';
+      exit 0;
+      "
+    networks:
+      - edu-rag-net
+
+  neo4j:
+    image: neo4j:5.20-community
+    container_name: edu-rag-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}
+      NEO4J_dbms_memory_heap_initial__size: 512m
+      NEO4J_dbms_memory_heap_max__size: 1g
+      NEO4J_dbms_memory_pagecache_size: 512m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    healthcheck:
+      test: ["CMD", "wget", "-q", "http://localhost:7474"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - edu-rag-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: edu-rag-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - edu-rag-net
+
+  mongo:
+    image: mongo:7
+    container_name: edu-rag-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-mongo_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-MongoPass2024!}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./edu_brain/init-scripts/mongo-init.js:/docker-entrypoint-initdb.d/init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - edu-rag-net
+
+  # ──────────────────────────────────────
+  # 应用服务
+  # ──────────────────────────────────────
+
+  ingestion-service:
+    build:
+      context: ./edu_brain/edu_brain_import
+      dockerfile: Dockerfile
+    container_name: edu-rag-ingestion
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    environment:
+      - DATABASE_URL=mysql+aiomysql://edu_user:${MYSQL_PASSWORD}@mysql:3306/edu_rag
+      - MILVUS_HOST=milvus
+      - MILVUS_PORT=19530
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - REDIS_URL=redis://redis:6379/0
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD}
+      - BGE_M3_MODEL_PATH=/models/bge-m3
+      - MINERU_ENDPOINT=http://mineru:8080
+      - OFFICE2MD_ENDPOINT=http://office2md:8080
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:8000}
+      - DEV_BYPASS_AUTH=true
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_BASE_URL=${LLM_BASE_URL}
+      - DEV_BYPASS_AUTH=true
+    volumes:
+      - bge_m3_models:/models/bge-m3
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    networks:
+      - edu-rag-net
+
+  ingestion-worker:
+    build:
+      context: ./edu_brain/edu_brain_import
+      dockerfile: Dockerfile
+    container_name: edu-rag-ingestion-worker
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=mysql+aiomysql://edu_user:${MYSQL_PASSWORD}@mysql:3306/edu_rag
+      - MILVUS_HOST=milvus
+      - MILVUS_PORT=19530
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - REDIS_URL=redis://redis:6379/0
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD}
+      - BGE_M3_MODEL_PATH=/models/bge-m3
+      - MINERU_ENDPOINT=http://mineru:8080
+      - OFFICE2MD_ENDPOINT=http://office2md:8080
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:8000}
+      - DEV_BYPASS_AUTH=true
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_BASE_URL=${LLM_BASE_URL}
+    volumes:
+      - bge_m3_models:/models/bge-m3
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=4
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    networks:
+      - edu-rag-net
+
+  query-service:
+    build:
+      context: ./edu_brain/edu_brain_query
+      dockerfile: Dockerfile
+    container_name: edu-rag-query
+    restart: unless-stopped
+    ports:
+      - "8002:8000"
+    environment:
+      - DATABASE_URL=mysql+aiomysql://edu_user:${MYSQL_PASSWORD}@mysql:3306/edu_rag
+      - MONGO_URL=mongodb://${MONGO_INITDB_ROOT_USERNAME:-mongo_admin}:${MONGO_INITDB_ROOT_PASSWORD:-MongoPass2024!}@mongo:27017/edu_rag_chat?authSource=admin
+      - MILVUS_HOST=milvus
+      - MILVUS_PORT=19530
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD}
+      - REDIS_URL=redis://redis:6379/0
+      - MOONSHOT_API_KEY=${MOONSHOT_API_KEY}
+      - MOONSHOT_BASE_URL=${MOONSHOT_BASE_URL}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:8000}
+      - DEV_BYPASS_AUTH=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edu-rag-net
+
+# ──────────────────────────────────────
+# 卷
+# ──────────────────────────────────────
+volumes:
+  mysql_data:
+  milvus_data:
+  minio_data:
+  neo4j_data:
+  neo4j_logs:
+  redis_data:
+  mongo_data:
+  bge_m3_models:
+
+# ──────────────────────────────────────
+# 网络
+# ──────────────────────────────────────
+networks:
+  edu-rag-net:
+    driver: bridge
+    name: edu-rag-net
