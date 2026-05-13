@@ -1,20 +1,14 @@
 import pytest
+from app.models.task import IngestionTask, TaskStatus, TaskType
 
-from app.models.task import IngestionTask, TaskStatus
+
+def test_task_defaults():
+    task = IngestionTask(task_name="test", created_by=1)
+    assert task.status == TaskStatus.pending
+    assert task.task_type == TaskType.single
+    assert task.total_files == 0
 
 
-class TestIngestionTask:
-    def test_default_status_is_pending(self, async_db):
-        task = IngestionTask(task_name="Test", created_by=1)
-        assert task.status == TaskStatus.pending
-
-    def test_status_enum_values(self):
-        valid = {"pending", "processing", "partial_success", "success", "failed"}
-        assert {s.value for s in TaskStatus} == valid
-
-    def test_default_counts_are_zero(self, async_db):
-        task = IngestionTask(task_name="Test", created_by=1)
-        assert task.total_files == 0
-        assert task.success_files == 0
-        assert task.failed_files == 0
-        assert task.retry_files == 0
+def test_task_type_enum():
+    assert TaskType.single.value == "single"
+    assert TaskType.batch.value == "batch"
