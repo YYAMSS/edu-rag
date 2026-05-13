@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     # Database
-    DATABASE_URL: str = "mysql+aiomysql://edu_user:EduPass2024!@localhost:3306/edu_rag"
+    DATABASE_URL: str = "mysql+aiomysql://edu_user:changeme@localhost:3306/edu_rag"
 
     # Milvus
     MILVUS_HOST: str = "localhost"
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # Neo4j
     NEO4J_URI: str = "bolt://localhost:7687"
     NEO4J_USER: str = "neo4j"
-    NEO4J_PASSWORD: str = "Neo4jPass2024!"
+    NEO4J_PASSWORD: str = "changeme"
 
     # BGE-M3
     BGE_M3_MODEL_PATH: str = "BAAI/bge-m3"
@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     DEV_BYPASS_AUTH: bool = True
 
     # LLM
-    LLM_API_KEY: str = "sk-2ed62896ac234f5493b37c156025ce16"
+    LLM_API_KEY: str = ""
     LLM_BASE_URL: str = "https://api.deepseek.com"
     LLM_MODEL: str = "deepseek-v4-pro"
 
