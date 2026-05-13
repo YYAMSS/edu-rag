@@ -17,25 +17,27 @@ export interface ApiErrorResponse {
 
 // ===================== 搜索请求 =====================
 export interface CourseSearchRequest {
-  keyword: string
-  page: number
-  page_size: number
+  query: string
+  top_k: number
+  threshold?: number
 }
 
 export interface DocSearchRequest {
   query: string
-  filters?: {
-    course_id?: number
-  }
   top_k: number
+  threshold?: number
+  course_id?: number
+  content_type?: string
 }
 
 export interface QuestionSearchRequest {
-  keyword: string
+  query: string
+  top_k: number
+  threshold?: number
+  course_id?: number
   question_type?: string
+  difficulty?: string
   question_bank_name?: string
-  page: number
-  page_size: number
 }
 
 // ===================== 历史会话 =====================

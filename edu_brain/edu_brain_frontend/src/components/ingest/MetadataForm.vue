@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import type { ContentType } from '@/types/ingest'
+import { searchCourses } from '@/api/query'
 
 const props = defineProps<{ contentType: ContentType }>()
 const emit = defineEmits<{ updateMetadata: [metadata: Record<string, unknown>] }>()
@@ -11,12 +12,55 @@ const selectedProject = ref<number | null>(null)
 const chapterName = ref('')
 const questionBankName = ref('')
 
+const courseOptions = ref<Array<{ label: string; value: number }>>([])
+const projectOptions = ref<Array<{ label: string; value: number }>>([])
+const courseLoading = ref(false)
+const projectLoading = ref(false)
+
 const contentTypeOptions: ContentType[] = ['课程介绍', '文档片段', '项目资料', '题目']
 
 const showChapterName = computed(() =>
   props.contentType === '课程介绍' || props.contentType === '文档片段',
 )
 const showQuestionBank = computed(() => props.contentType === '题目')
+
+async function remoteSearchCourse(query: string) {
+  if (!query) {
+    courseOptions.value = []
+    return
+  }
+  courseLoading.value = true
+  try {
+    const res = await searchCourses({ query, top_k: 20 })
+    courseOptions.value = (res.items || []).map((c: any) => ({
+      label: c.name || c.course_name || String(c.id),
+      value: c.id,
+    }))
+  } catch {
+    courseOptions.value = []
+  } finally {
+    courseLoading.value = false
+  }
+}
+
+async function remoteSearchProject(query: string) {
+  if (!query) {
+    projectOptions.value = []
+    return
+  }
+  projectLoading.value = true
+  try {
+    const res = await searchCourses({ query, top_k: 20 })
+    projectOptions.value = (res.items || []).map((c: any) => ({
+      label: c.name || c.course_name || String(c.id),
+      value: c.id,
+    }))
+  } catch {
+    projectOptions.value = []
+  } finally {
+    projectLoading.value = false
+  }
+}
 
 function emitMetadata() {
   emit('updateMetadata', {
@@ -33,7 +77,7 @@ watch([taskName, selectedCourse, selectedProject, chapterName, questionBankName]
 </script>
 
 <template>
-  <el-form label-width="100px">
+  <el-form label-width="100px" class="metadata-form">
     <el-form-item label="任务名称" required>
       <el-input v-model="taskName" placeholder="输入任务名称" />
     </el-form-item>
@@ -49,8 +93,17 @@ watch([taskName, selectedCourse, selectedProject, chapterName, questionBankName]
         remote
         clearable
         placeholder="搜索课程..."
-        :remote-method="() => {}"
-      />
+        :remote-method="remoteSearchCourse"
+        :loading="courseLoading"
+        class="full-width"
+      >
+        <el-option
+          v-for="opt in courseOptions"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        />
+      </el-select>
     </el-form-item>
     <el-form-item label="关联项目">
       <el-select
@@ -59,8 +112,17 @@ watch([taskName, selectedCourse, selectedProject, chapterName, questionBankName]
         remote
         clearable
         placeholder="搜索项目..."
-        :remote-method="() => {}"
-      />
+        :remote-method="remoteSearchProject"
+        :loading="projectLoading"
+        class="full-width"
+      >
+        <el-option
+          v-for="opt in projectOptions"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        />
+      </el-select>
     </el-form-item>
     <el-form-item v-if="showChapterName" label="章节名称">
       <el-input v-model="chapterName" placeholder="输入章节名称" />
@@ -70,3 +132,27 @@ watch([taskName, selectedCourse, selectedProject, chapterName, questionBankName]
     </el-form-item>
   </el-form>
 </template>
+
+<style scoped>
+.metadata-form :deep(.el-form-item__label) {
+  font-weight: 500;
+  color: #1a202c;
+}
+
+.metadata-form :deep(.el-input__wrapper) {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #e2e8f0;
+}
+
+.metadata-form :deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px #b3c8e0;
+}
+
+.metadata-form :deep(.el-select) {
+  width: 100%;
+}
+
+.metadata-form :deep(.el-select .el-input__wrapper) {
+  border-radius: 8px;
+}
+</style>
