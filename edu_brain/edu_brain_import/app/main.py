@@ -1,9 +1,7 @@
 from contextlib import asynccontextmanager
-
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-
 from app.api.v1.upload import router as upload_router
 from app.api.v1.tasks import router as tasks_router
 from app.clients.minio_client import minio_client
@@ -14,13 +12,11 @@ from app.core.exceptions import BaseAppException
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
     minio_client.ensure_buckets()
     milvus_client.ensure_collection()
     milvus_client.create_indexes()
     await neo4j_client.ensure_constraints()
     yield
-    # Shutdown
     await neo4j_client.close()
 
 
