@@ -1,32 +1,42 @@
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-
-from app.nodes.base import RetrievalResult, BaseRetrievalNode
-
-
-class TestRetrievalResult:
-    def test_create_result(self):
-        r = RetrievalResult(chunk_id="c1", content="hello", item_name="item1", score=0.95)
-        assert r.chunk_id == "c1"
-        assert r.content == "hello"
-        assert r.item_name == "item1"
-        assert r.score == 0.95
-
-    def test_default_values(self):
-        r = RetrievalResult(chunk_id="", content="", item_name="", score=0.0)
-        assert r.chunk_id == ""
-        assert r.score == 0.0
+from app.nodes.base import RetrievalNode
+from app.graph.fusion import RetrievalState
 
 
-class TestBaseRetrievalNode:
+class TestRetrievalNode:
     def test_cannot_instantiate_abstract(self):
         with pytest.raises(TypeError):
-            BaseRetrievalNode()
+            RetrievalNode()
 
     def test_concrete_subclass(self):
-        class MyNode(BaseRetrievalNode):
-            async def execute(self, state):
-                return [RetrievalResult("1", "text", "item", 1.0)]
+        class MyNode(RetrievalNode):
+            async def execute(self, state: RetrievalState) -> RetrievalState:
+                state["fusion_inputs"].append([{"chunk_id": "1", "text": "hello"}])
+                return state
 
         node = MyNode()
         assert node is not None
+
+    @pytest.mark.asyncio
+    async def test_execute_modifies_state(self):
+        class MyNode(RetrievalNode):
+            async def execute(self, state: RetrievalState) -> RetrievalState:
+                state["fusion_inputs"].append([{"chunk_id": "1", "text": "test"}])
+                return state
+
+        node = MyNode()
+        state: RetrievalState = {
+            "query": "test",
+            "mode": "knowledge_qa",
+            "session_id": None,
+            "filters": None,
+            "fusion_inputs": [],
+            "fused_results": [],
+            "reranked_results": [],
+            "source_type": "",
+            "citations": [],
+            "error": "",
+        }
+        result = await node.execute(state)
+        assert len(result["fusion_inputs"]) == 1
+        assert result["fusion_inputs"][0][0]["chunk_id"] == "1"

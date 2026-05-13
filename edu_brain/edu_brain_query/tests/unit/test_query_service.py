@@ -1,64 +1,64 @@
 import pytest
-from unittest.mock import AsyncMock, MagicMock
-
-from app.models.chat_history import ChatMessage
-from app.services.query_service import QueryRewriter
+from unittest.mock import AsyncMock, MagicMock, patch
 
 
-class TestQueryRewriter:
-    @pytest.fixture
-    def llm_client(self):
-        client = MagicMock()
-        client.generate = AsyncMock(return_value="Python有哪些入门课程")
-        return client
+class TestQueryService:
+    @pytest.mark.asyncio
+    async def test_search_courses(self):
+        with patch("app.db.mysql_session.async_session_factory") as mock_factory:
+            mock_session = MagicMock()
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = []
+            mock_session.execute = AsyncMock(return_value=mock_result)
+            mock_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            from app.services.query_service import QueryService
+            results = await QueryService.search_courses("Python")
+            assert isinstance(results, list)
 
     @pytest.mark.asyncio
-    async def test_rewrite_no_history(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        result = await rewriter.rewrite("Python有哪些入门课程?", None)
-        assert result == "Python有哪些入门课程?"
+    async def test_search_courses_handles_error(self):
+        with patch("app.db.mysql_session.async_session_factory") as mock_factory:
+            mock_factory.side_effect = Exception("DB down")
+
+            from app.services.query_service import QueryService
+            results = await QueryService.search_courses("Python")
+            assert results == []
 
     @pytest.mark.asyncio
-    async def test_rewrite_empty_history(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        result = await rewriter.rewrite("Python有哪些入门课程?", [])
-        assert result == "Python有哪些入门课程?"
+    async def test_search_questions(self):
+        with patch("app.db.mysql_session.async_session_factory") as mock_factory:
+            mock_session = MagicMock()
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = []
+            mock_session.execute = AsyncMock(return_value=mock_result)
+            mock_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            from app.services.query_service import QueryService
+            results = await QueryService.search_questions("RAG")
+            assert isinstance(results, list)
 
     @pytest.mark.asyncio
-    async def test_rewrite_with_history(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        history = [
-            ChatMessage(role="user", content="RAG是什么?"),
-            ChatMessage(role="assistant", content="RAG是检索增强生成..."),
-        ]
-        result = await rewriter.rewrite("它是什么意思?", history)
-        assert result == "Python有哪些入门课程"
-        llm_client.generate.assert_called_once()
+    async def test_search_questions_with_filters(self):
+        with patch("app.db.mysql_session.async_session_factory") as mock_factory:
+            mock_session = MagicMock()
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = []
+            mock_session.execute = AsyncMock(return_value=mock_result)
+            mock_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            from app.services.query_service import QueryService
+            results = await QueryService.search_questions("RAG", filters={"question_type": "multiple_choice"})
+            assert isinstance(results, list)
 
     @pytest.mark.asyncio
-    async def test_rewrite_resolves_anaphora(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        llm_client.generate.return_value = "RAG中的Embedding是什么意思"
-        history = [
-            ChatMessage(role="user", content="RAG是什么?"),
-            ChatMessage(role="assistant", content="RAG是检索增强生成技术。"),
-        ]
-        result = await rewriter.rewrite("它是什么意思?", history)
-        assert "Embedding" in result or "RAG" in result
+    async def test_search_questions_handles_error(self):
+        with patch("app.db.mysql_session.async_session_factory") as mock_factory:
+            mock_factory.side_effect = Exception("DB down")
 
-    def test_format_history(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        history = [
-            ChatMessage(role="user", content="Q1"),
-            ChatMessage(role="assistant", content="A1"),
-        ]
-        result = rewriter._format_history(history)
-        assert "用户: Q1" in result
-        assert "助手: A1" in result
-
-    def test_format_history_last_5_only(self, llm_client):
-        rewriter = QueryRewriter(llm_client)
-        history = [ChatMessage(role="user", content=f"Q{i}") for i in range(10)]
-        result = rewriter._format_history(history)
-        assert "Q0" not in result
-        assert "Q5" in result
+            from app.services.query_service import QueryService
+            results = await QueryService.search_questions("RAG")
+            assert results == []

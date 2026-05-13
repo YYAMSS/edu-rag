@@ -1,37 +1,56 @@
-from app.models.chat_history import ChatMessage
+class QueryService:
+    """Service for searching courses, documents, and questions from MySQL."""
 
+    @staticmethod
+    async def search_courses(query: str, limit: int = 10) -> list[dict]:
+        """Search courses by name keyword."""
+        try:
+            from sqlalchemy import select
+            from app.db.mysql_session import async_session_factory
+            from app.models.course import Course
 
-class QueryRewriter:
-    """Rewrite user queries using conversation history to resolve references and ellipsis."""
+            async with async_session_factory() as session:
+                stmt = select(Course).where(Course.course_name.contains(query)).limit(limit)
+                result = await session.execute(stmt)
+                rows = result.scalars().all()
+                return [
+                    {
+                        "course_id": r.id,
+                        "course_name": r.course_name,
+                        "course_code": r.course_code or "",
+                        "description": r.description or "",
+                    }
+                    for r in rows
+                ]
+        except Exception:
+            return []
 
-    REWRITE_PROMPT = """根据以下历史对话，将用户的最新问题改写为一个独立的、完整的查询。
+    @staticmethod
+    async def search_questions(query: str, filters: dict | None = None, limit: int = 20) -> list[dict]:
+        """Search questions by keyword with optional filters."""
+        try:
+            from sqlalchemy import select
+            from app.db.mysql_session import async_session_factory
+            from app.models.question import Question
 
-历史对话：
-{context}
-
-用户最新问题：{query}
-
-独立查询："""
-
-    def __init__(self, llm_client=None):
-        self._llm_client = llm_client
-
-    def _format_history(self, history: list[ChatMessage]) -> str:
-        lines = []
-        for msg in history[-5:]:
-            role = "用户" if msg.role == "user" else "助手"
-            lines.append(f"{role}: {msg.content}")
-        return "\n".join(lines)
-
-    async def rewrite(self, query: str, history: list[ChatMessage] | None = None) -> str:
-        """Rewrite query to be standalone, resolving anaphora and ellipsis."""
-        if not history:
-            return query
-
-        context = self._format_history(history)
-        prompt = self.REWRITE_PROMPT.format(context=context, query=query)
-
-        if self._llm_client:
-            rewritten = await self._llm_client.generate(prompt, max_tokens=200, temperature=0.1)
-            return rewritten.strip()
-        return query
+            async with async_session_factory() as session:
+                stmt = select(Question).where(Question.content.contains(query)).limit(limit)
+                if filters:
+                    question_type = filters.get("question_type")
+                    if question_type:
+                        stmt = stmt.where(Question.question_type == question_type)
+                result = await session.execute(stmt)
+                rows = result.scalars().all()
+                return [
+                    {
+                        "question_id": r.id,
+                        "question_code": r.question_code,
+                        "question_type": r.question_type,
+                        "content": r.content,
+                        "answer": r.answer,
+                        "explanation": r.explanation,
+                    }
+                    for r in rows
+                ]
+        except Exception:
+            return []

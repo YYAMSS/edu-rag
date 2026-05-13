@@ -1,48 +1,56 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.graph.fusion import RetrievalState
+
 
 class TestRetrievalService:
-    @pytest.fixture
-    def service(self):
-        from app.services.retrieval_service import RetrievalService
-        return RetrievalService()
+    @pytest.mark.asyncio
+    async def test_retrieve_builds_state_and_invokes_graph(self):
+        with patch("app.services.retrieval_service.retrieval_graph") as mock_graph:
+            mock_graph.ainvoke = AsyncMock(return_value={
+                "query": "test query",
+                "mode": "knowledge_qa",
+                "session_id": None,
+                "filters": None,
+                "fusion_inputs": [[{"chunk_id": "1", "text": "result"}]],
+                "fused_results": [{"chunk_id": "1", "text": "result"}],
+                "reranked_results": [],
+                "source_type": "hybrid",
+                "citations": [],
+                "error": "",
+            })
+
+            from app.services.retrieval_service import RetrievalService
+            result = await RetrievalService.retrieve("test query", "knowledge_qa")
+
+            assert result["query"] == "test query"
+            assert result["mode"] == "knowledge_qa"
+            assert len(result["fused_results"]) == 1
+            mock_graph.ainvoke.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_retrieve_course_search_mode(self, service):
-        with patch.object(service, "_course_search", new_callable=AsyncMock) as mock_func:
-            mock_func.return_value = [{"course_id": 1, "course_name": "Python"}]
-            results = await service.retrieve("Python", "course_search", {})
-            assert len(results) == 1
-            assert results[0]["course_name"] == "Python"
+    async def test_retrieve_with_filters_and_session(self):
+        with patch("app.services.retrieval_service.retrieval_graph") as mock_graph:
+            mock_graph.ainvoke = AsyncMock(return_value={
+                "query": "q",
+                "mode": "doc_search",
+                "session_id": "sess-123",
+                "filters": {"item_names": ["AI"]},
+                "fusion_inputs": [],
+                "fused_results": [],
+                "reranked_results": [],
+                "source_type": "",
+                "citations": [],
+                "error": "",
+            })
 
-    @pytest.mark.asyncio
-    async def test_retrieve_knowledge_qa_mode(self, service):
-        with patch.object(service, "multi_path_retrieve", new_callable=AsyncMock) as mock_func:
-            mock_func.return_value = []
-            results = await service.retrieve("test", "knowledge_qa", {})
-            assert results == []
+            from app.services.retrieval_service import RetrievalService
+            result = await RetrievalService.retrieve(
+                "q", "doc_search",
+                filters={"item_names": ["AI"]},
+                session_id="sess-123",
+            )
 
-    @pytest.mark.asyncio
-    async def test_retrieve_doc_search_mode(self, service):
-        with patch.object(service, "multi_path_retrieve", new_callable=AsyncMock) as mock_func:
-            mock_func.return_value = []
-            results = await service.retrieve("test", "doc_search", {})
-            assert results == []
-
-    @pytest.mark.asyncio
-    async def test_retrieve_question_search_mode(self, service):
-        with patch.object(service, "_question_search", new_callable=AsyncMock) as mock_func:
-            mock_func.return_value = [{"question_id": 1, "content": "test"}]
-            results = await service.retrieve("test", "question_search", {})
-            assert len(results) == 1
-
-    @pytest.mark.asyncio
-    async def test_multi_path_retrieve_empty_results_returns_empty(self, service):
-        with patch.object(service, "_get_graph") as mock_graph:
-            mock_compiled = MagicMock()
-            mock_compiled.ainvoke = AsyncMock(return_value={"fused_results": []})
-            mock_graph.return_value = mock_compiled
-
-            results = await service.multi_path_retrieve("query", {})
-            assert results == []
+            assert result["session_id"] == "sess-123"
+            assert result["filters"] == {"item_names": ["AI"]}

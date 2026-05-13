@@ -2,8 +2,6 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime
 
-from app.models.chat_history import Citation
-
 
 class TestHistoryService:
     @pytest.fixture
@@ -19,9 +17,10 @@ class TestHistoryService:
 
     @pytest.fixture
     def history_service(self, mock_collection):
-        with patch("app.services.history_service.get_mongo_db") as mock_db:
-            mock_db.return_value = MagicMock()
-            mock_db.return_value.chat_histories = mock_collection
+        mock_db = AsyncMock()
+        mock_db.chat_histories = mock_collection
+
+        with patch("app.services.history_service.get_mongo_db", AsyncMock(return_value=mock_db)):
             from app.services.history_service import HistoryService
             svc = HistoryService()
             yield svc, mock_collection
@@ -31,7 +30,7 @@ class TestHistoryService:
         svc, col = history_service
         col.find_one.return_value = None
 
-        await svc.save("session-1", 1, "Hello", "Hi there!", [], "knowledge_qa", "system_knowledge")
+        await svc.save("session-1", 1, "Hello", "Hi there!")
         col.insert_one.assert_called_once()
 
     @pytest.mark.asyncio
@@ -42,17 +41,22 @@ class TestHistoryService:
             "messages": [{"role": "user", "content": "Old", "timestamp": datetime.utcnow()}],
         }
 
-        await svc.save("session-1", 1, "New", "Response", [], "knowledge_qa", "system_knowledge")
+        await svc.save("session-1", 1, "New", "Response")
         col.update_one.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_get_sessions_paginated(self, history_service):
         svc, col = history_service
 
+        async def async_iter(lst):
+            for item in lst:
+                yield item
+
         cursor = MagicMock()
         cursor.sort.return_value = cursor
         cursor.skip.return_value = cursor
         cursor.limit.return_value = cursor
+        cursor.__aiter__ = MagicMock(return_value=async_iter([]).__aiter__())
         col.find.return_value = cursor
         col.count_documents.return_value = 5
 

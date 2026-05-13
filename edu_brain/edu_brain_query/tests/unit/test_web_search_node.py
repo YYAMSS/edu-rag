@@ -1,46 +1,60 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.nodes.base import RetrievalResult
+from app.graph.fusion import RetrievalState
 
 
 class TestWebSearchNode:
-    @pytest.mark.asyncio
-    async def test_execute_returns_results(self):
-        from app.nodes.web_search_node import WebSearchNode
-
-        node = WebSearchNode()
-        node._search_web = AsyncMock(return_value=[
-            {"content": "Snippet 1", "source": "web", "score": 0.9},
-            {"content": "Snippet 2", "source": "web", "score": 0.8},
-        ])
-
-        state = {"rewritten_query": "test", "filters": {}, "top_k": 3}
-        results = await node.execute(state)
-
-        assert len(results) == 2
-        assert isinstance(results[0], RetrievalResult)
-        assert results[0].chunk_id == "web_0"
-        assert results[1].chunk_id == "web_1"
+    @pytest.fixture
+    def base_state(self) -> RetrievalState:
+        return {
+            "query": "latest AI news",
+            "mode": "knowledge_qa",
+            "session_id": None,
+            "filters": {},
+            "fusion_inputs": [],
+            "fused_results": [],
+            "reranked_results": [],
+            "source_type": "",
+            "citations": [],
+            "error": "",
+        }
 
     @pytest.mark.asyncio
-    async def test_execute_empty_query_raises(self):
-        from app.nodes.web_search_node import WebSearchNode
-        node = WebSearchNode()
-        with pytest.raises(Exception):
-            await node.execute({"rewritten_query": "", "filters": {}, "top_k": 3})
+    async def test_execute_appends_results(self, base_state):
+        with patch("app.nodes.web_search_node.search_client") as mock_client:
+            mock_client.web_search = AsyncMock(return_value=[
+                {"title": "Result 1", "snippet": "Snippet 1", "url": "http://example.com/1"},
+                {"title": "Result 2", "snippet": "Snippet 2", "url": "http://example.com/2"},
+            ])
+
+            from app.nodes.web_search_node import WebSearchNode
+            node = WebSearchNode()
+            result = await node.execute(base_state)
+
+            assert len(result["fusion_inputs"]) == 1
+            assert len(result["fusion_inputs"][0]) == 2
 
     @pytest.mark.asyncio
-    async def test_execute_web_prefixed_ids(self):
-        from app.nodes.web_search_node import WebSearchNode
+    async def test_execute_empty_results(self, base_state):
+        with patch("app.nodes.web_search_node.search_client") as mock_client:
+            mock_client.web_search = AsyncMock(return_value=[])
 
-        node = WebSearchNode()
-        node._search_web = AsyncMock(return_value=[
-            {"content": "S1", "source": "web_search", "score": 1.0},
-        ])
+            from app.nodes.web_search_node import WebSearchNode
+            node = WebSearchNode()
+            result = await node.execute(base_state)
 
-        state = {"rewritten_query": "latest AI", "filters": {}, "top_k": 3}
-        results = await node.execute(state)
+            # Empty results should not be appended
+            assert result["fusion_inputs"] == []
 
-        assert results[0].chunk_id.startswith("web_")
-        assert results[0].item_name == "web_search"
+    @pytest.mark.asyncio
+    async def test_execute_fails_gracefully(self, base_state):
+        with patch("app.nodes.web_search_node.search_client") as mock_client:
+            mock_client.web_search = AsyncMock(side_effect=Exception("Network error"))
+
+            from app.nodes.web_search_node import WebSearchNode
+            node = WebSearchNode()
+            result = await node.execute(base_state)
+
+            # Should not raise, should return state unchanged
+            assert result["fusion_inputs"] == []

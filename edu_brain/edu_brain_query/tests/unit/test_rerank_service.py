@@ -1,58 +1,71 @@
 import pytest
 from unittest.mock import MagicMock, patch
 
-import numpy as np
-
 
 class TestRerankService:
     @pytest.fixture
     def rerank_service(self):
-        with patch("transformers.AutoTokenizer") as mock_tok_cls, \
-             patch("transformers.AutoModelForSequenceClassification") as mock_model_cls:
+        with patch("app.clients.embedding_client.EmbeddingClient") as mock_emb_cls:
+            mock_instance = MagicMock()
+            mock_instance.rerank = MagicMock(return_value=[0.9, 0.5, 0.7])
+            mock_emb_cls.return_value = mock_instance
 
-            mock_tok = MagicMock()
-            mock_tok_cls.from_pretrained.return_value = mock_tok
-            mock_model = MagicMock()
-            mock_model_cls.from_pretrained.return_value = mock_model
-            mock_model.eval = MagicMock()
+            # Also patch the module-level singleton
+            import app.services.rerank_service as mod
+            original = getattr(mod, "embedding_client", None)
+            fake_emb = MagicMock()
+            fake_emb.rerank = MagicMock(return_value=[0.9, 0.5, 0.7])
+            mod.embedding_client = fake_emb
 
             from app.services.rerank_service import RerankService
             svc = RerankService()
+            yield svc, fake_emb
 
-            # Pre-populate the model
-            svc._tokenizer = mock_tok
-            svc._model = mock_model
-
-            # Setup model to return scores matching input length
-            def _squeeze_fn(dim=None):
-                # Return scores matching the number of tokenized inputs
-                return np.array([0.9, 0.5, 0.7])
-            logits = MagicMock()
-            logits.squeeze = MagicMock(side_effect=_squeeze_fn)
-            mock_model.return_value = MagicMock(logits=logits)
-
-            return svc
+            if original is not None:
+                mod.embedding_client = original
 
     def test_rerank_returns_top_k(self, rerank_service):
-        candidates = ["text A", "text B", "text C"]
-        results = rerank_service.rerank("query", candidates, top_k=2)
+        svc, mock_emb = rerank_service
+        passages = [
+            {"chunk_id": "1", "text": "text A"},
+            {"chunk_id": "2", "text": "text B"},
+            {"chunk_id": "3", "text": "text C"},
+        ]
+        results = svc.rerank("query", passages, top_k=2, threshold=0.0)
         assert len(results) == 2
 
     def test_rerank_returns_sorted_by_score(self, rerank_service):
-        candidates = ["text A", "text B", "text C"]
-        results = rerank_service.rerank("query", candidates, top_k=3)
-        assert results[0].score >= results[1].score >= results[2].score
+        svc, mock_emb = rerank_service
+        mock_emb.rerank.return_value = [0.9, 0.5, 0.7]
+        passages = [
+            {"chunk_id": "1", "text": "text A"},
+            {"chunk_id": "2", "text": "text B"},
+            {"chunk_id": "3", "text": "text C"},
+        ]
+        results = svc.rerank("query", passages, top_k=3, threshold=0.0)
+        assert results[0]["rerank_score"] >= results[1]["rerank_score"] >= results[2]["rerank_score"]
 
-    def test_rerank_empty_candidates(self, rerank_service):
-        results = rerank_service.rerank("query", [])
+    def test_rerank_empty_passages(self, rerank_service):
+        svc, mock_emb = rerank_service
+        results = svc.rerank("query", [])
         assert results == []
 
-    def test_rerank_preserves_text(self, rerank_service):
-        candidates = ["text X"]
-        results = rerank_service.rerank("query", candidates)
-        assert results[0].text == "text X"
+    def test_rerank_threshold_filter(self, rerank_service):
+        svc, mock_emb = rerank_service
+        mock_emb.rerank.return_value = [0.9, 0.5, 0.3]
+        passages = [
+            {"chunk_id": "1", "text": "text A"},
+            {"chunk_id": "2", "text": "text B"},
+            {"chunk_id": "3", "text": "text C"},
+        ]
+        results = svc.rerank("query", passages, top_k=5, threshold=0.6)
+        assert len(results) == 1
+        assert results[0]["rerank_score"] == 0.9
 
-    def test_rerank_top_k_larger_than_candidates(self, rerank_service):
-        candidates = ["a", "b", "c"]  # 3 candidates to match mock's 3 scores
-        results = rerank_service.rerank("query", candidates, top_k=10)
-        assert len(results) == 3
+    def test_rerank_adds_rerank_score(self, rerank_service):
+        svc, mock_emb = rerank_service
+        mock_emb.rerank.return_value = [0.88]
+        passages = [{"chunk_id": "1", "text": "text X"}]
+        results = svc.rerank("query", passages, threshold=0.0)
+        assert "rerank_score" in results[0]
+        assert results[0]["rerank_score"] == 0.88

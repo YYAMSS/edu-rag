@@ -1,10 +1,10 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.nodes.base import RetrievalResult
+from app.graph.fusion import RetrievalState
 
 
-class TestKgSearchNode:
+class TestKGSearchNode:
     @pytest.fixture
     def mock_components(self):
         extractor = MagicMock()
@@ -15,19 +15,17 @@ class TestKgSearchNode:
 
         graph_reader = MagicMock()
         graph_reader.exact_search = AsyncMock(return_value=[
-            {"name": "检索增强生成", "chunk_ids": ["c1", "c2"]}
+            {"name": "检索增强生成", "chunk_id": "c1"}
         ])
         graph_reader.fuzzy_search = AsyncMock(return_value=[])
         graph_reader.get_one_hop = AsyncMock(return_value=[
-            {"name": "向量检索", "chunk_ids": ["c3"]}
+            {"name": "向量检索", "chunk_id": "c3"}
         ])
-        graph_reader.to_readable_text = MagicMock(return_value="关系文本")
 
         backfiller = MagicMock()
         backfiller.lookup_chunks = AsyncMock(return_value=[
             {"chunk_id": "c1", "content": "RAG chunk", "item_name": "AI", "total_score": 2.0},
-            {"chunk_id": "c2", "content": "RAG chunk 2", "item_name": "AI", "total_score": 2.0},
-            {"chunk_id": "c3", "content": "向量检索 chunk", "item_name": "AI", "total_score": 1.0},
+            {"chunk_id": "c3", "content": "vector chunk", "item_name": "AI", "total_score": 1.0},
         ])
 
         return MagicMock(
@@ -38,79 +36,89 @@ class TestKgSearchNode:
         )
 
     @pytest.fixture
-    def node(self, mock_components):
-        from app.nodes.kg_search_node import KgSearchNode
-        node = KgSearchNode()
+    def base_state(self) -> RetrievalState:
+        return {
+            "query": "什么是RAG？",
+            "mode": "knowledge_qa",
+            "session_id": None,
+            "filters": {"item_names": ["AI知识库"]},
+            "fusion_inputs": [],
+            "fused_results": [],
+            "reranked_results": [],
+            "source_type": "",
+            "citations": [],
+            "error": "",
+        }
+
+    @pytest.mark.asyncio
+    async def test_execute_full_pipeline(self, mock_components, base_state):
+        from app.nodes.kg_search_node import KGSearchNode
+        node = KGSearchNode()
         node._extractor = mock_components.extractor
         node._aligner = mock_components.aligner
         node._graph_reader = mock_components.graph_reader
         node._backfiller = mock_components.backfiller
-        return node
+
+        result = await node.execute(base_state)
+        assert len(result["fusion_inputs"]) == 1
+        assert len(result["fusion_inputs"][0]) == 2
 
     @pytest.mark.asyncio
-    async def test_execute_full_pipeline(self, node):
-        state = {
-            "rewritten_query": "什么是RAG？",
-            "filters": {"item_names": ["AI知识库"]},
-            "top_k": 10,
-        }
-        results = await node.execute(state)
-        assert len(results) == 3
-        assert isinstance(results[0], RetrievalResult)
+    async def test_extracts_and_aligns_entities(self, mock_components, base_state):
+        from app.nodes.kg_search_node import KGSearchNode
+        node = KGSearchNode()
+        node._extractor = mock_components.extractor
+        node._aligner = mock_components.aligner
+        node._graph_reader = mock_components.graph_reader
+        node._backfiller = mock_components.backfiller
 
-    @pytest.mark.asyncio
-    async def test_extracts_and_aligns_entities(self, node):
-        state = {
-            "rewritten_query": "RAG和Embedding的关系",
-            "filters": {"item_names": ["AI"]},
-            "top_k": 10,
-        }
-        await node.execute(state)
+        await node.execute(base_state)
         node._extractor.extract.assert_called_once()
         node._aligner.align.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_seed_weight_2_neighbor_weight_1(self, node):
-        state = {
-            "rewritten_query": "test",
-            "filters": {"item_names": ["AI"]},
-            "top_k": 10,
-        }
-        results = await node.execute(state)
-        scores = {(r.chunk_id, r.score) for r in results}
-        # Seed chunks have higher scores than neighbors
-        seed_scores = [r.score for r in results if r.chunk_id in ("c1", "c2")]
-        neighbor_scores = [r.score for r in results if r.chunk_id == "c3"]
-        assert all(s >= 2.0 for s in seed_scores)
-        assert all(s == 1.0 for s in neighbor_scores)
+    async def test_handles_empty_item_names(self, mock_components, base_state):
+        from app.nodes.kg_search_node import KGSearchNode
+        node = KGSearchNode()
+        node._extractor = mock_components.extractor
+        node._aligner = mock_components.aligner
+        node._graph_reader = mock_components.graph_reader
+        node._backfiller = mock_components.backfiller
+
+        base_state["filters"] = {"item_names": []}
+        result = await node.execute(base_state)
+        # Should not raise, should return state gracefully
+        assert isinstance(result, dict)
 
     @pytest.mark.asyncio
-    async def test_empty_item_names_raises(self, node):
-        state = {
-            "rewritten_query": "test",
-            "filters": {"item_names": []},
-            "top_k": 10,
-        }
-        with pytest.raises(Exception):
-            await node.execute(state)
+    async def test_exact_then_fuzzy_fallback(self, mock_components, base_state):
+        from app.nodes.kg_search_node import KGSearchNode
+        node = KGSearchNode()
+        node._extractor = mock_components.extractor
+        node._aligner = mock_components.aligner
+        node._graph_reader = mock_components.graph_reader
+        node._backfiller = mock_components.backfiller
 
-    @pytest.mark.asyncio
-    async def test_exact_then_fuzzy_fallback(self, node):
-        # Make exact return empty, fuzzy return results
         node._graph_reader.exact_search = AsyncMock(return_value=[])
         node._graph_reader.fuzzy_search = AsyncMock(return_value=[
-            {"name": "模糊匹配实体", "chunk_ids": ["c99"]}
+            {"name": "模糊匹配实体", "chunk_id": "c99"}
         ])
         node._backfiller.lookup_chunks = AsyncMock(return_value=[
             {"chunk_id": "c99", "content": "fuzzy content", "item_name": "AI", "total_score": 2.0},
         ])
 
-        state = {
-            "rewritten_query": "test",
-            "filters": {"item_names": ["AI"]},
-            "top_k": 10,
-        }
-        results = await node.execute(state)
-        assert len(results) == 1
-        assert results[0].chunk_id == "c99"
+        result = await node.execute(base_state)
+        assert len(result["fusion_inputs"]) == 1
+        assert result["fusion_inputs"][0][0]["chunk_id"] == "c99"
         node._graph_reader.fuzzy_search.assert_called()
+
+    @pytest.mark.asyncio
+    async def test_fails_gracefully_on_error(self, base_state):
+        from app.nodes.kg_search_node import KGSearchNode
+        node = KGSearchNode()
+        node._extractor = MagicMock()
+        node._extractor.extract = AsyncMock(side_effect=Exception("LLM down"))
+
+        # Should not raise, should return state unchanged
+        result = await node.execute(base_state)
+        assert result["fusion_inputs"] == []

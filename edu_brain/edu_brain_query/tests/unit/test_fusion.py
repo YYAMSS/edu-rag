@@ -1,57 +1,79 @@
 import pytest
-from dataclasses import dataclass
-
-from app.graph.fusion import join_results, reciprocal_rank_fusion
-
-
-@dataclass
-class FakeResult:
-    chunk_id: str
-    content: str
-    item_name: str
-    score: float
+from app.graph.fusion import RetrievalState, reciprocal_rank_fusion
 
 
 class TestReciprocalRankFusion:
     def test_basic_fusion(self):
-        vec = [FakeResult("a", "text a", "item1", 0.9)]
-        hyde = [FakeResult("b", "text b", "item1", 0.8)]
-        kg = [FakeResult("c", "text c", "item1", 0.7)]
-
-        results = reciprocal_rank_fusion(vec, hyde, kg, k=60, top_n=10)
+        sets = [
+            [{"chunk_id": "a", "text": "text a"}],
+            [{"chunk_id": "b", "text": "text b"}],
+            [{"chunk_id": "c", "text": "text c"}],
+        ]
+        results = reciprocal_rank_fusion(sets, k=60, top_n=10)
         assert len(results) == 3
-        # Rank 1 gets 1/(60+1), all different so order is by rank in each list
-        scores = {r.chunk_id: r.score for r in results}
 
     def test_dedup_across_paths(self):
-        shared = FakeResult("shared", "text", "item", 0.9)
-        vec = [shared, FakeResult("a", "text a", "item", 0.8)]
-        hyde = [shared, FakeResult("b", "text b", "item", 0.7)]
-        kg = []
-
-        results = reciprocal_rank_fusion(vec, hyde, kg, k=60, top_n=10)
-        assert len(results) <= 3  # shared appears in 2 lists, 2 unique others
+        shared = {"chunk_id": "shared", "text": "text"}
+        sets = [
+            [shared, {"chunk_id": "a", "text": "text a"}],
+            [shared, {"chunk_id": "b", "text": "text b"}],
+            [],
+        ]
+        results = reciprocal_rank_fusion(sets, k=60, top_n=10)
+        # shared deduped, plus 2 uniques
+        assert len(results) <= 3
 
     def test_rank1_score(self):
-        vec = [FakeResult("a", "text", "item", 1.0)]
-        results = reciprocal_rank_fusion(vec, [], [], k=60, top_n=10)
-        # Single rank-1: score = 1/(60+1)
+        sets = [[{"chunk_id": "a", "text": "text"}]]
+        results = reciprocal_rank_fusion(sets, k=60, top_n=10)
+        assert len(results) == 1
+
+    def test_empty_sets(self):
+        results = reciprocal_rank_fusion([], k=60, top_n=10)
+        assert results == []
+
+    def test_top_n_truncation(self):
+        sets = [[{"chunk_id": str(i), "text": f"text {i}"} for i in range(30)]]
+        results = reciprocal_rank_fusion(sets, k=60, top_n=5)
+        assert len(results) == 5
+
+    def test_fallback_id(self):
+        sets = [[{"text": "no chunk_id here"}]]
+        results = reciprocal_rank_fusion(sets, k=60, top_n=10)
         assert len(results) == 1
 
 
-class TestJoinResults:
-    def test_join_three_paths(self):
-        a = FakeResult("a", "A", "x", 0.9)
-        b = FakeResult("b", "B", "x", 0.8)
-        c = FakeResult("c", "C", "x", 0.7)
-        merged = join_results([a], [b], [c])
-        assert len(merged) == 3
+class TestRetrievalState:
+    def test_default_state(self):
+        state: RetrievalState = {
+            "query": "test",
+            "mode": "knowledge_qa",
+            "session_id": None,
+            "filters": None,
+            "fusion_inputs": [],
+            "fused_results": [],
+            "reranked_results": [],
+            "source_type": "",
+            "citations": [],
+            "error": "",
+        }
+        assert state["query"] == "test"
+        assert state["mode"] == "knowledge_qa"
+        assert state["fusion_inputs"] == []
 
-    def test_join_dedups(self):
-        a = FakeResult("a", "A", "x", 0.9)
-        merged = join_results([a], [a], [])
-        assert len(merged) == 1
-
-    def test_join_empty_lists(self):
-        merged = join_results([], [], [])
-        assert merged == []
+    def test_state_accumulates_fusion_inputs(self):
+        state: RetrievalState = {
+            "query": "test",
+            "mode": "knowledge_qa",
+            "session_id": None,
+            "filters": None,
+            "fusion_inputs": [],
+            "fused_results": [],
+            "reranked_results": [],
+            "source_type": "",
+            "citations": [],
+            "error": "",
+        }
+        state["fusion_inputs"].append([{"chunk_id": "1"}])
+        state["fusion_inputs"].append([{"chunk_id": "2"}])
+        assert len(state["fusion_inputs"]) == 2
