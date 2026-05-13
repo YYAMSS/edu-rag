@@ -1,56 +1,40 @@
-from io import BytesIO
-
 from minio import Minio
-from minio.lifecycleconfig import LifecycleConfig, Rule, Expiration
-
 from app.config import settings
-
-RAW_BUCKET = "edu-rag-raw"
-CONVERTED_BUCKET = "edu-rag-converted"
-PARSED_BUCKET = "edu-rag-parsed"
 
 
 class MinioClient:
     def __init__(self):
-        self.client = Minio(
-            settings.MINIO_ENDPOINT,
-            access_key=settings.MINIO_ACCESS_KEY,
-            secret_key=settings.MINIO_SECRET_KEY,
-            secure=False,
-        )
+        self.endpoint = settings.MINIO_ENDPOINT
+        self.access_key = settings.MINIO_ACCESS_KEY
+        self.secret_key = settings.MINIO_SECRET_KEY
+        self._client: Minio | None = None
+
+    @property
+    def client(self) -> Minio:
+        if self._client is None:
+            self._client = Minio(
+                self.endpoint,
+                access_key=self.access_key,
+                secret_key=self.secret_key,
+                secure=False,
+            )
+        return self._client
 
     def ensure_buckets(self):
-        for bucket in [RAW_BUCKET, CONVERTED_BUCKET, PARSED_BUCKET]:
+        for bucket in [settings.MINIO_BUCKET_RAW, settings.MINIO_BUCKET_CONVERTED]:
             if not self.client.bucket_exists(bucket):
                 self.client.make_bucket(bucket)
 
-        config = LifecycleConfig([
-            Rule(
-                rule_id="expire-30d",
-                status="Enabled",
-                expiration=Expiration(days=30),
-            )
-        ])
-        self.client.set_bucket_lifecycle(PARSED_BUCKET, config)
+    def upload_file(self, bucket: str, object_name: str, file_path: str, content_type: str) -> str:
+        self.client.fput_object(bucket, object_name, file_path, content_type)
+        return f"{bucket}/{object_name}"
 
-    async def upload_file(self, bucket: str, object_path: str, data: bytes, content_type: str = "application/octet-stream") -> str:
-        self.client.put_object(
-            bucket, object_path,
-            BytesIO(data), len(data),
-            content_type=content_type,
-        )
-        return f"{bucket}/{object_path}"
-
-    async def download_file(self, bucket: str, object_path: str, local_path: str):
-        self.client.fget_object(bucket, object_path, local_path)
+    def download_file(self, bucket: str, object_name: str, local_path: str) -> str:
+        self.client.fget_object(bucket, object_name, local_path)
         return local_path
 
-    async def read_text(self, bucket: str, object_path: str) -> str:
-        response = self.client.get_object(bucket, object_path)
-        return response.read().decode("utf-8")
-
-    async def delete_file(self, bucket: str, object_path: str):
-        self.client.remove_object(bucket, object_path)
+    def get_presigned_url(self, bucket: str, object_name: str, expires: int = 3600) -> str:
+        return self.client.presigned_get_object(bucket, object_name, expires=expires)
 
 
 minio_client = MinioClient()
