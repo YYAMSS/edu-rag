@@ -1,49 +1,39 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-
+from fastapi import APIRouter, Depends, HTTPException
 from app.api.deps import get_current_user_dep
-from app.core.exceptions import SessionNotFoundError
+from app.services.history_service import HistoryService
 
 router = APIRouter(tags=["history"])
 
 
 @router.get("/history")
-async def list_sessions(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+async def list_history(
+    page: int = 1,
+    page_size: int = 10,
     user_id: int = Depends(get_current_user_dep),
 ):
-    """Get paginated session list."""
-    from app.services.history_service import HistoryService
-
     svc = HistoryService()
-    return await svc.get_sessions(user_id, page, page_size)
+    return await svc.get_sessions(user_id, page=page, page_size=page_size)
 
 
 @router.get("/history/{session_id}")
-async def get_session_detail(
+async def get_history_detail(
     session_id: str,
     user_id: int = Depends(get_current_user_dep),
 ):
-    """Get full session detail."""
-    from app.services.history_service import HistoryService
-
     svc = HistoryService()
     detail = await svc.get_session_detail(session_id)
     if not detail:
-        raise SessionNotFoundError()
+        raise HTTPException(status_code=404, detail="Session not found")
     return detail
 
 
-@router.delete("/history/{session_id}", status_code=204)
-async def delete_session(
+@router.delete("/history/{session_id}")
+async def delete_history(
     session_id: str,
     user_id: int = Depends(get_current_user_dep),
 ):
-    """Delete a session."""
-    from app.services.history_service import HistoryService
-
     svc = HistoryService()
     deleted = await svc.delete_session(session_id)
     if not deleted:
-        raise SessionNotFoundError()
-    return None
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"message": "Session deleted"}

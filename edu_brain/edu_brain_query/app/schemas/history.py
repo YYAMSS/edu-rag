@@ -1,32 +1,27 @@
-from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
-class MessageItem(BaseModel):
+class HistorySessionItem(BaseModel):
+    session_id: str
+    first_message: str
+    last_message_time: str
+    message_count: int
+
+
+class HistoryListResponse(BaseModel):
+    total: int
+    items: list[HistorySessionItem]
+
+
+class HistoryMessage(BaseModel):
     role: str
     content: str
-    timestamp: datetime
-    retrieval_mode: str | None = None
+    timestamp: str
     source_type: str | None = None
-    citations: list[dict] = Field(default_factory=list)
-
-
-class SessionListItem(BaseModel):
-    session_id: str
-    first_query: str
-    message_count: int
-    created_at: datetime
-    updated_at: datetime
-
-
-class SessionListResponse(BaseModel):
-    sessions: list[SessionListItem]
-    total: int
+    citations: list[dict] | None = None
 
 
 class SessionDetailResponse(BaseModel):
     session_id: str
-    user_id: int
-    messages: list[MessageItem]
-    created_at: datetime
-    updated_at: datetime
+    messages: list[HistoryMessage]
+    created_at: str

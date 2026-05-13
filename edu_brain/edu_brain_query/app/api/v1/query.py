@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-
 from app.api.deps import get_current_user_dep
 from app.schemas.query import ChatRequest
+from app.services.llm_service import LLMService
 
 router = APIRouter(tags=["query"])
 
@@ -12,11 +12,7 @@ async def chat_query(
     request: ChatRequest,
     user_id: int = Depends(get_current_user_dep),
 ):
-    """Knowledge Q&A with SSE streaming response."""
-    from app.services.llm_service import LLMService
-
     llm_service = LLMService()
-
     return StreamingResponse(
         llm_service.stream_to_sse(request),
         media_type="text/event-stream",
