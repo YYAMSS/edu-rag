@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     # MySQL (read-only from import service)
-    DATABASE_URL: str = "mysql+aiomysql://edu_user:changeme@localhost:3306/edu_rag"
+    DATABASE_URL: str = "mysql+aiomysql://edu_user:EduPass2024!@localhost:3306/edu_rag"
 
     # Milvus
     MILVUS_HOST: str = "localhost"
@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # Neo4j
     NEO4J_URI: str = "bolt://localhost:7687"
     NEO4J_USER: str = "neo4j"
-    NEO4J_PASSWORD: str = "changeme"
+    NEO4J_PASSWORD: str = "Neo4jPass2024!"
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
