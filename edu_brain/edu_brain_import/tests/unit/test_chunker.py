@@ -1,43 +1,92 @@
-from app.services.chunk_service import DocumentChunker, MAX_CHUNK_SIZE, OVERLAP_SIZE
+from unittest.mock import AsyncMock, MagicMock
+
+from app.services.chunk_service import DocumentChunker
+from app.models.chunk import Chunk
+
+
+def _make_mock_db(document_id=1, chapter_name=None, content_type_value="doc_fragment"):
+    """Helper that returns (mock_db, mock_document) for chunker tests."""
+    mock_doc = MagicMock()
+    mock_doc.content_type = MagicMock()
+    mock_doc.content_type.value = content_type_value
+    mock_doc.course_id = None
+    mock_doc.chapter_name = chapter_name
+
+    mock_db = AsyncMock()
+    mock_db.get = AsyncMock(return_value=mock_doc)
+    mock_db.commit = AsyncMock()
+    mock_db.add = MagicMock()
+    return mock_db, mock_doc
 
 
 class TestDocumentChunker:
-    def test_normal_paragraph_no_semantic_split(self):
-        text = "这是一个正常的段落，长度不会超过最大限制。"
-        chunks = DocumentChunker.chunk(text, "test_item")
-        assert len(chunks) >= 1
-        assert all(c["item_name"] == "test_item" for c in chunks)
+    def test_class_constants(self):
+        assert DocumentChunker.CHUNK_SIZE == 512
+        assert DocumentChunker.OVERLAP == 50
 
-    def test_empty_text_returns_empty_list(self):
-        chunks = DocumentChunker.chunk("", "test_item")
-        assert chunks == []
+    async def test_chunk_and_store_creates_chunks(self):
+        mock_db, mock_doc = _make_mock_db()
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text="word " * 600, item_name="Test Topic"
+        )
+        assert len(chunk_data) >= 1
+        for c in chunk_data:
+            assert "index" in c
+            assert "text" in c
+            assert "item_name" in c
+            assert c["item_name"] == "Test Topic"
+            assert "contextual_header" in c
+            assert "[知识点:Test Topic]" in c["contextual_header"]
 
-    def test_whitespace_only_returns_empty(self):
-        chunks = DocumentChunker.chunk("   \n\n  \n  ", "test_item")
-        assert chunks == []
+    async def test_chunk_and_store_empty_text(self):
+        mock_db, mock_doc = _make_mock_db()
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text="", item_name="Empty"
+        )
+        assert chunk_data == []
 
-    def test_each_chunk_has_item_name(self):
-        text = "段落一\n\n段落二\n\n段落三"
-        chunks = DocumentChunker.chunk(text, "Python装饰器")
-        for chunk in chunks:
-            assert chunk["item_name"] == "Python装饰器"
+    async def test_chunk_and_store_preserves_item_name(self):
+        mock_db, mock_doc = _make_mock_db()
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text="word " * 300, item_name="Python Decorators"
+        )
+        for c in chunk_data:
+            assert c["item_name"] == "Python Decorators"
 
-    def test_overlap_between_chunks(self):
-        long_text = "。" * 1000
-        chunks = DocumentChunker.chunk(long_text, "test")
-        if len(chunks) >= 2:
-            pass  # overlap logic applied
+    async def test_chunk_indices_are_sequential(self):
+        mock_db, mock_doc = _make_mock_db()
+        text = "word " * 600
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text=text, item_name="Sequential Test"
+        )
+        indices = [c["index"] for c in chunk_data]
+        assert indices == list(range(len(indices)))
 
-    def test_estimate_tokens(self):
-        chinese = "你好世界"
-        tokens = DocumentChunker._estimate_tokens(chinese)
-        assert tokens > 0
+    async def test_chunk_text_not_empty(self):
+        mock_db, mock_doc = _make_mock_db()
+        text = "word " * 200
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text=text, item_name="NonEmpty"
+        )
+        for c in chunk_data:
+            assert len(c["text"]) > 0
 
-    def test_chunk_returns_list_of_dicts(self):
-        text = "第一章\n这是测试内容。\n\n第二章\n更多内容。"
-        chunks = DocumentChunker.chunk(text, "测试知识点")
-        for chunk in chunks:
-            assert "chunk_text" in chunk
-            assert "item_name" in chunk
-            assert isinstance(chunk["chunk_text"], str)
-            assert isinstance(chunk["item_name"], str)
+    async def test_contextual_header_format(self):
+        mock_db, mock_doc = _make_mock_db()
+        text = "word " * 200
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text=text, item_name="Knowledge Point"
+        )
+        for c in chunk_data:
+            assert "contextual_header" in c
+            assert c["contextual_header"].startswith("[知识点:")
+
+    async def test_contextual_header_with_chapter(self):
+        mock_db, mock_doc = _make_mock_db(chapter_name="Math 101")
+        text = "word " * 200
+        chunk_data = await DocumentChunker.chunk_and_store(
+            mock_db, document_id=1, text=text, item_name="Calculus"
+        )
+        for c in chunk_data:
+            assert "[课程:Math 101]" in c["contextual_header"]
+            assert "[知识点:Calculus]" in c["contextual_header"]

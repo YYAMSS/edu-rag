@@ -1,97 +1,59 @@
-import re
-
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.models.chunk import Chunk
-
-MAX_CHUNK_SIZE = 512
-OVERLAP_SIZE = 50
+from app.models.document import Document
 
 
 class DocumentChunker:
-    @staticmethod
-    def _estimate_tokens(text: str) -> int:
-        return int(len(text) * 1.3)
-
-    @staticmethod
-    def _split_by_paragraphs(text: str) -> list[str]:
-        parts = re.split(r"\n{2,}", text.strip())
-        return [p.strip() for p in parts if p.strip()]
-
-    @staticmethod
-    def _semantic_split(text: str) -> list[str]:
-        sentences = re.split(r"(?<=[。；!?.])", text)
-        chunks = []
-        current = ""
-        for sent in sentences:
-            if DocumentChunker._estimate_tokens(current + sent) <= MAX_CHUNK_SIZE:
-                current += sent
-            else:
-                if current:
-                    chunks.append(current)
-                current = sent
-        if current:
-            chunks.append(current)
-        return chunks
-
-    @staticmethod
-    def _get_tail(text: str, token_count: int) -> str:
-        char_count = int(token_count / 1.3)
-        return text[-char_count:] if len(text) > char_count else text
-
-    @classmethod
-    def _add_overlap(cls, chunks: list[dict]) -> list[dict]:
-        for i, chunk in enumerate(chunks):
-            if i > 0:
-                overlap = cls._get_tail(chunks[i - 1]["chunk_text"], OVERLAP_SIZE)
-                chunk["chunk_text"] = overlap + chunk["chunk_text"]
-        return chunks
-
-    @classmethod
-    def chunk(cls, text: str, item_name: str) -> list[dict]:
-        paragraphs = cls._split_by_paragraphs(text)
-
-        chunks = []
-        for para in paragraphs:
-            if cls._estimate_tokens(para) <= MAX_CHUNK_SIZE:
-                chunks.append({"chunk_text": para, "item_name": item_name})
-            else:
-                sub_texts = cls._semantic_split(para)
-                chunks.extend(
-                    {"chunk_text": sc, "item_name": item_name}
-                    for sc in sub_texts
-                )
-
-        return cls._add_overlap(chunks)
+    CHUNK_SIZE = 512
+    OVERLAP = 50
 
     @staticmethod
     async def chunk_and_store(
-        db: AsyncSession, document_id: int, converted_text: str, item_name: str
+        db: AsyncSession,
+        document_id: int,
+        text: str,
+        item_name: str,
     ) -> list[dict]:
-        chunks_data = DocumentChunker.chunk(converted_text, item_name)
+        document = await db.get(Document, document_id)
+        content_type = document.content_type.value if document else ""
+        course_id = document.course_id if document else None
 
-        chunk_records = []
-        for idx, chunk_data in enumerate(chunks_data):
+        words = text.split()
+        chunks_data = []
+        i = 0
+        chunk_index = 0
+
+        while i < len(words):
+            chunk_words = words[i:i + DocumentChunker.CHUNK_SIZE]
+            chunk_text = " ".join(chunk_words)
+            char_start = len(" ".join(words[:i])) if i > 0 else 0
+            char_end = char_start + len(chunk_text)
+
+            contextual_header = f"[知识点:{item_name}]"
+            if document and document.chapter_name:
+                contextual_header = f"[课程:{document.chapter_name}][知识点:{item_name}]"
+
             chunk = Chunk(
                 document_id=document_id,
-                chunk_index=idx,
+                chunk_index=chunk_index,
                 item_name=item_name,
-                chunk_text=chunk_data["chunk_text"],
-                char_start=idx * MAX_CHUNK_SIZE,
-                char_end=(idx + 1) * MAX_CHUNK_SIZE,
+                chunk_text=chunk_text,
+                contextual_header=contextual_header,
+                content_type=content_type,
+                course_id=course_id,
+                char_start=char_start,
+                char_end=char_end,
             )
             db.add(chunk)
-            chunk_records.append(chunk)
+            chunks_data.append({
+                "index": chunk_index,
+                "text": chunk_text,
+                "item_name": item_name,
+                "contextual_header": contextual_header,
+            })
+
+            i += DocumentChunker.CHUNK_SIZE - DocumentChunker.OVERLAP
+            chunk_index += 1
 
         await db.commit()
-
-        return [
-            {
-                "id": c.id,
-                "chunk_index": c.chunk_index,
-                "chunk_text": c.chunk_text,
-                "item_name": c.item_name,
-                "document_id": c.document_id,
-            }
-            for c in chunk_records
-        ]
+        return chunks_data

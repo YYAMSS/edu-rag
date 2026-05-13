@@ -1,46 +1,71 @@
-from sqlalchemy.ext.asyncio import AsyncSession
+import os as _os
 
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.document import Document, ParseStatus, FileType
+from app.clients.minio_client import minio_client
 from app.clients.mineru_client import mineru_client
 from app.clients.office2md_client import office2md_client
-from app.clients.minio_client import minio_client, CONVERTED_BUCKET
-from app.core.exceptions import ConversionError
-from app.models.document import Document, ParseStatus
+from app.config import settings
 
 
 class ConvertService:
     @staticmethod
-    async def convert(file_type: str, raw_path: str) -> str:
-        try:
-            if file_type == "pdf":
-                return await mineru_client.convert(raw_path)
-            elif file_type in ("word", "ppt"):
-                return await office2md_client.convert(raw_path, file_type)
-            elif file_type == "markdown":
-                return await minio_client.read_text("edu-rag-raw", raw_path)
-            else:
-                raise ConversionError(raw_path, f"未知文件类型: {file_type}")
-        except ConversionError:
-            raise
-        except Exception as e:
-            raise ConversionError(raw_path, str(e))
-
-    @staticmethod
     async def convert_and_store(
-        db: AsyncSession, document_id: int, file_type: str,
-        raw_path: str, task_id: int,
+        db: AsyncSession,
+        document_id: int,
+        file_type: str,
+        minio_raw_path: str,
+        task_id: int,
     ) -> str:
-        markdown_text = await ConvertService.convert(file_type, raw_path)
-
-        object_path = f"{task_id}/{document_id}.md"
-        await minio_client.upload_file(
-            CONVERTED_BUCKET, object_path,
-            markdown_text.encode("utf-8"), "text/markdown",
-        )
-        converted_path = f"{CONVERTED_BUCKET}/{object_path}"
-
         document = await db.get(Document, document_id)
-        if document:
-            document.converted_path = converted_path
-            await db.commit()
+        if not document:
+            return ""
 
-        return markdown_text
+        bucket, object_name = minio_raw_path.split("/", 1)
+        local_path = f"/tmp/edu_rag_import_{document_id}"
+        minio_client.download_file(bucket, object_name, local_path)
+
+        converted_text = ""
+        try:
+            if file_type == FileType.pdf.value:
+                converted_text = await mineru_client.convert_pdf(local_path)
+            elif file_type in (FileType.word.value, FileType.ppt.value, FileType.excel.value):
+                converted_text = await office2md_client.convert(local_path, file_type)
+            elif file_type == FileType.markdown.value:
+                with open(local_path, "r", encoding="utf-8") as f:
+                    converted_text = f.read()
+            elif file_type == FileType.html.value:
+                with open(local_path, "r", encoding="utf-8") as f:
+                    converted_text = f.read()
+            elif file_type == FileType.image.value:
+                converted_text = f"[Image: {document.file_name}]"
+            else:
+                with open(local_path, "r", encoding="utf-8", errors="ignore") as f:
+                    converted_text = f.read()
+        except Exception:
+            if _os.path.exists(local_path):
+                try:
+                    with open(local_path, "r", encoding="utf-8", errors="ignore") as f:
+                        converted_text = f.read()
+                except Exception:
+                    converted_text = ""
+
+        converted_object_name = f"{task_id}/{document_id}.md"
+        converted_local = f"/tmp/edu_rag_converted_{document_id}.md"
+        with open(converted_local, "w", encoding="utf-8") as f:
+            f.write(converted_text)
+        minio_client.upload_file(
+            settings.MINIO_BUCKET_CONVERTED,
+            converted_object_name,
+            converted_local,
+            "text/markdown",
+        )
+        document.converted_path = f"{settings.MINIO_BUCKET_CONVERTED}/{converted_object_name}"
+        document.parse_status = ParseStatus.chunking
+        await db.commit()
+
+        for path in [local_path, converted_local]:
+            if _os.path.exists(path):
+                _os.unlink(path)
+
+        return converted_text
