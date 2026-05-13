@@ -1,18 +1,14 @@
-from sqlalchemy import BigInteger, Column, DateTime, Integer, String, Text
+from sqlalchemy import BigInteger, String, Text, DateTime, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy.orm import declarative_base
+class QueryBase(DeclarativeBase):
+    pass
 
-Base = declarative_base()
-
-
-class Course(Base):
+class Course(QueryBase):
     __tablename__ = "courses"
-    __table_args__ = {"keep_existing": True}
-
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
-    course_name = Column(String(255), nullable=False)
-    course_code = Column(String(128))
-    description = Column(Text)
-    target_audience = Column(String(255))
-    chapter_count = Column(Integer, default=0)
-    created_at = Column(DateTime)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    course_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    course_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_audience: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[str | None] = mapped_column(DateTime, server_default=func.now())

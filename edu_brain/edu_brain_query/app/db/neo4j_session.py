@@ -1,11 +1,10 @@
 from neo4j import AsyncGraphDatabase
-
 from app.config import settings
 
 _driver = None
 
 
-async def get_neo4j_driver():
+def get_neo4j_driver():
     global _driver
     if _driver is None:
         _driver = AsyncGraphDatabase.driver(
