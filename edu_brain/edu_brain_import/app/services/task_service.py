@@ -40,7 +40,7 @@ class TaskService:
                 "file_name": doc.file_name,
                 "status": doc.parse_status.value,
                 "stage": doc.parse_status.value,
-                "progress": status_progress.get(doc.parse_status.value, 0),
+                "progress": progress,
                 "error": doc.parse_error,
             })
 
@@ -89,7 +89,9 @@ class TaskService:
                 "success_files": t.success_files,
                 "failed_files": t.failed_files,
                 "retry_files": t.retry_files,
+                "file_details": [],
                 "created_at": t.created_at.isoformat() if t.created_at else None,
+                "started_at": t.started_at.isoformat() if t.started_at else None,
                 "completed_at": t.completed_at.isoformat() if t.completed_at else None,
             })
 

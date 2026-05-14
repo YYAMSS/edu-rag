@@ -3,7 +3,7 @@ from app.config import settings
 
 SUPPORTED_EXTENSIONS = [
     "pdf", "doc", "docx", "ppt", "pptx", "md", "txt", "html", "htm",
-    "png", "jpg", "jpeg", "gif", "bmp", "xlsx", "xls",
+    "png", "jpg", "jpeg", "gif", "bmp", "xlsx", "xls", "zip",
 ]
 
 EXTENSION_TO_FILETYPE = {
@@ -12,6 +12,7 @@ EXTENSION_TO_FILETYPE = {
     "html": "html", "htm": "html",
     "png": "image", "jpg": "image", "jpeg": "image", "gif": "image", "bmp": "image",
     "xlsx": "excel", "xls": "excel",
+    "zip": "markdown",
 }
 
 

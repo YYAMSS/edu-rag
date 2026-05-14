@@ -5,7 +5,7 @@ import { formatFileSize } from '@/utils/format'
 import { ElMessage } from 'element-plus'
 import { UploadFilled, Document, Close } from '@element-plus/icons-vue'
 
-const props = defineProps<{ files: File[] }>()
+const props = defineProps<{ files: File[]; uploading?: boolean; uploadProgress?: number }>()
 const emit = defineEmits<{ 'update:files': [files: File[]]; upload: [] }>()
 
 const dragOver = ref(false)
@@ -61,19 +61,36 @@ function remove(index: number) {
 <template>
   <div
     class="file-uploader"
-    :class="{ 'is-dragover': dragOver }"
+    :class="{ 'is-dragover': dragOver, 'is-uploading': uploading }"
     @dragenter="onDragEnter"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
     @drop="onDrop"
-    @click="onClick"
+    @click="uploading ? undefined : onClick()"
   >
-    <div class="upload-icon">
-      <el-icon :size="40"><UploadFilled /></el-icon>
-    </div>
-    <p class="upload-title">拖拽文件到此处，或点击选择</p>
-    <p class="upload-hint">支持 PDF、Word、PPT、Markdown、TXT、HTML、图片</p>
-    <p class="upload-limit">单文件 ≤ 50MB · 单次最多 20 个文件</p>
+    <!-- 上传进度叠加层 -->
+    <template v-if="uploading">
+      <div class="upload-progress-overlay">
+        <div class="progress-icon">
+          <el-icon :size="32"><UploadFilled /></el-icon>
+        </div>
+        <p class="progress-title">正在上传文件到服务器...</p>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" :style="{ width: (uploadProgress || 0) + '%' }"></div>
+        </div>
+        <p class="progress-pct">{{ uploadProgress || 0 }}%</p>
+        <p class="progress-files">共 {{ files.length }} 个文件</p>
+      </div>
+    </template>
+    <!-- 空闲时显示拖拽区 -->
+    <template v-else>
+      <div class="upload-icon">
+        <el-icon :size="40"><UploadFilled /></el-icon>
+      </div>
+      <p class="upload-title">拖拽文件到此处，或点击选择</p>
+      <p class="upload-hint">支持 PDF、Word、PPT、Markdown、TXT、HTML、图片、ZIP</p>
+      <p class="upload-limit">单文件 ≤ 50MB · 单次最多 20 个文件</p>
+    </template>
     <input ref="fileInput" type="file" multiple hidden @change="onFileChange" />
   </div>
 
@@ -125,9 +142,70 @@ function remove(index: number) {
   transition: color 250ms ease;
 }
 
+.file-uploader.is-uploading {
+  cursor: default;
+  border-color: #818cf8;
+  background: #f5f3ff;
+}
+
 .file-uploader:hover .upload-icon,
 .file-uploader.is-dragover .upload-icon {
   color: #6366f1;
+}
+
+/* Upload Progress Overlay */
+.upload-progress-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-icon {
+  color: #6366f1;
+  animation: pulse 1.5s ease-in-out infinite;
+  margin-bottom: 2px;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.08); }
+}
+
+.progress-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e1b4b;
+}
+
+.progress-bar-wrap {
+  width: 260px;
+  height: 8px;
+  background: #e0e7ff;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6366f1, #818cf8);
+  border-radius: 12px;
+  transition: width 0.3s ease;
+}
+
+.progress-pct {
+  font-size: 28px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.progress-files {
+  font-size: 12px;
+  color: #a5b4c3;
+  margin-top: -2px;
 }
 
 .upload-title {

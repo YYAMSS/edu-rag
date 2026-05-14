@@ -7,6 +7,7 @@ const ALLOWED_EXTENSIONS = [
   '.pdf', '.doc', '.docx', '.ppt', '.pptx',
   '.md', '.txt', '.html', '.htm',
   '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp',
+  '.zip',
 ]
 
 // 单文件最大 50MB
@@ -31,7 +32,7 @@ export function validateFileCount(count: number): boolean {
 export function useUpload() {
   const files = ref<File[]>([])
   const uploading = ref(false)
-  const progress = ref(0)
+  const uploadProgress = ref(0)
   const error = ref<string | null>(null)
 
   function addFiles(newFiles: File[]) {
@@ -68,7 +69,7 @@ export function useUpload() {
 
     uploading.value = true
     error.value = null
-    progress.value = 0
+    uploadProgress.value = 0
 
     try {
       const formData = new FormData()
@@ -80,8 +81,9 @@ export function useUpload() {
       if (metadata.chapter_name) formData.append('chapter_name', metadata.chapter_name)
       if (metadata.question_bank_name) formData.append('question_bank_name', metadata.question_bank_name)
 
-      const result = await uploadApi.uploadFiles(formData)
-      progress.value = 100
+      const result = await uploadApi.uploadFiles(formData, (pct) => {
+        uploadProgress.value = pct
+      })
       return result
     } catch (err: unknown) {
       error.value = (err as Error).message || '上传失败'
@@ -94,7 +96,7 @@ export function useUpload() {
   return {
     files,
     uploading,
-    progress,
+    uploadProgress,
     error,
     addFiles,
     removeFile,
