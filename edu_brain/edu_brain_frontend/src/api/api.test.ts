@@ -20,7 +20,7 @@ vi.mock('axios', () => {
 })
 
 // Re-import after mock to get mocked instance
-const mockApi = (axios.create as ReturnType<typeof vi.fn>)() as unknown as AxiosInstance & {
+const mockApi = (axios.create as unknown as () => AxiosInstance)() as AxiosInstance & {
   get: ReturnType<typeof vi.fn>
   post: ReturnType<typeof vi.fn>
   delete: ReturnType<typeof vi.fn>
@@ -92,7 +92,7 @@ describe('upload API', () => {
     const fd = new FormData()
     fd.append('files', new Blob())
     await uploadFiles(fd)
-    expect(mockApi.post).toHaveBeenCalledWith('/upload', fd, expect.objectContaining({
+    expect(mockApi.post).toHaveBeenCalledWith('/upload/', fd, expect.objectContaining({
       headers: { 'Content-Type': 'multipart/form-data' },
     }))
   })
@@ -102,7 +102,7 @@ describe('upload API', () => {
     const data = {
       task_name: 'test',
       files: [{ file_url: 'url', file_name: 'f.pdf', file_type: 'pdf' }],
-      metadata: { content_type: '课程介绍' },
+      metadata: { content_type: 'course_intro' },
     }
     await batchUpload(data)
     expect(mockApi.post).toHaveBeenCalledWith('/upload/batch', data)

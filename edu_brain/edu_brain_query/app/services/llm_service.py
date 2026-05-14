@@ -5,6 +5,8 @@ from app.services.retrieval_service import RetrievalService
 from app.services.rerank_service import RerankService
 from app.core.prompts import SYSTEM_PROMPT_KNOWLEDGE_QA
 
+SYSTEM_PROMPT_CHITCHAT = "你是一个教育知识库助手。请用中文简洁友好地回答用户问题。"
+
 
 class LLMService:
     def __init__(self):
@@ -12,21 +14,24 @@ class LLMService:
         self.rerank_service = RerankService()
 
     async def build_context(self, query: str, mode: str, filters: dict | None = None) -> tuple[str, list[dict]]:
-        state = await self.retrieval_service.retrieve(query, mode, filters)
-        fused = state.get("fused_results", [])
-        reranked = self.rerank_service.rerank(query, fused)
-        context_parts = []
-        citations = []
-        for i, doc in enumerate(reranked):
-            ref_num = i + 1
-            context_parts.append(f"[^{ref_num}^] {doc.get('text', '')}")
-            citations.append({
-                "chunk_id": doc.get("chunk_id", ""),
-                "file_name": doc.get("file_name", ""),
-                "course_name": doc.get("item_name", ""),
-            })
-        context = "\n\n".join(context_parts)
-        return context, citations
+        try:
+            state = await self.retrieval_service.retrieve(query, mode, filters)
+            fused = state.get("fused_results", [])
+            reranked = self.rerank_service.rerank(query, fused)
+            context_parts = []
+            citations = []
+            for i, doc in enumerate(reranked):
+                ref_num = i + 1
+                context_parts.append(f"[^{ref_num}^] {doc.get('text', '')}")
+                citations.append({
+                    "chunk_id": doc.get("chunk_id", ""),
+                    "file_name": doc.get("file_name", ""),
+                    "course_name": doc.get("item_name", ""),
+                })
+            context = "\n\n".join(context_parts)
+            return context, citations
+        except Exception:
+            return "", []
 
     async def stream_to_sse(self, request):
         query = request.query
@@ -38,12 +43,17 @@ class LLMService:
 
         context, citations = await self.build_context(query, mode, filters)
 
-        yield f"event: retrieval\ndata: {json.dumps({'sources': citations, 'source_type': 'hybrid'})}\n\n"
-
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT_KNOWLEDGE_QA.format(kg_context="")},
-            {"role": "user", "content": f"References:\n{context}\n\nQuestion: {query}"},
-        ]
+        if context:
+            yield f"event: retrieval\ndata: {json.dumps({'sources': citations, 'source_type': 'hybrid'})}\n\n"
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPT_KNOWLEDGE_QA.format(kg_context="")},
+                {"role": "user", "content": f"References:\n{context}\n\nQuestion: {query}"},
+            ]
+        else:
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPT_CHITCHAT},
+                {"role": "user", "content": query},
+            ]
 
         full_content = ""
         async for chunk in llm_client.stream_chat(messages):

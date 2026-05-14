@@ -61,7 +61,7 @@ class ConvertService:
             "text/markdown",
         )
         document.converted_path = f"{settings.MINIO_BUCKET_CONVERTED}/{converted_object_name}"
-        document.parse_status = ParseStatus.chunking
+        document.parse_status = ParseStatus.converted
         await db.commit()
 
         for path in [local_path, converted_local]:

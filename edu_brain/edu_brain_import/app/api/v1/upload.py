@@ -14,7 +14,7 @@ from app.services.upload_service import UploadService
 router = APIRouter(prefix="/api/v1/upload")
 
 
-@router.post("/", response_model=UploadResponse)
+@router.post("", response_model=UploadResponse)
 async def upload_files(
     files: list[UploadFile] = File(...),
     task_name: str = Form(...),

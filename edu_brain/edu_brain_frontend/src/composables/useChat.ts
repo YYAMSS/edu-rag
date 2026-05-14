@@ -34,7 +34,7 @@ export function useChat() {
     chatStore.addMessage(assistantMsg)
     chatStore.setStreaming(true)
 
-    const body: ChatRequest = {
+    const requestBody: ChatRequest = {
       query,
       mode: chatStore.mode,
       session_id: chatStore.currentSessionId ?? undefined,
@@ -74,7 +74,7 @@ export function useChat() {
         chatStore.setStreaming(false)
         console.error('Chat error:', msg)
       },
-    })
+    }, requestBody)
   }
 
   function stopStreaming() {

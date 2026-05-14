@@ -21,11 +21,12 @@ export type TaskStatus =
 
 // ===================== 单个文件进度 =====================
 export interface FileProgress {
-  file_id: number
+  document_id: number
   file_name: string
   status: string
-  stage: FileStage
-  error_message?: string
+  stage: string
+  progress: number
+  error?: string
 }
 
 // ===================== 任务状态响应 =====================
@@ -44,7 +45,28 @@ export interface TaskStatusResponse {
 }
 
 // ===================== 内容类型 =====================
-export type ContentType = '课程介绍' | '文档片段' | '项目资料' | '题目'
+export type ContentType = 'course_intro' | 'doc_fragment' | 'project_material' | 'question'
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+  course_intro: '课程介绍',
+  doc_fragment: '文档片段',
+  project_material: '项目资料',
+  question: '题目',
+}
+
+// ===================== 上传响应 =====================
+export interface UploadedFileInfo {
+  id: number
+  file_name: string
+  file_type: string
+  parse_status: string
+}
+
+export interface UploadResponse {
+  task_id: number
+  uploaded_files: UploadedFileInfo[]
+  message: string
+}
 
 // ===================== 上传表单数据 =====================
 export interface UploadFormData {

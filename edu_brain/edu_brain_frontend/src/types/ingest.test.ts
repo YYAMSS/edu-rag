@@ -66,8 +66,8 @@ describe('TaskStatusResponse', () => {
 
 describe('ContentType', () => {
   it('should accept 4 content types', () => {
-    const types: ContentType[] = ['课程介绍', '文档片段', '项目资料', '题目']
+    const types: ContentType[] = ['course_intro', 'doc_fragment', 'project_material', 'question']
     expect(types).toHaveLength(4)
-    expect(types[0]).toBe('课程介绍')
+    expect(types[0]).toBe('course_intro')
   })
 })

@@ -1,4 +1,7 @@
-// ===================== CSS Reset =====================
+// ===================== EduRAG Global Styles — Youthful EdTech =====================
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap');
+
+// === CSS Reset ===
 *,
 *::before,
 *::after {
@@ -7,42 +10,79 @@
   padding: 0;
 }
 
-html, body {
+html {
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 14px;
-  color: #303133;
-  background-color: #f0f2f5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  height: 100%;
+  font-family: 'DM Sans', 'Nunito', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1e1b4b;
+  background-color: #f5f3ff;
 }
 
 #app {
   height: 100%;
 }
 
-a {
-  color: #409eff;
-  text-decoration: none;
+// === Typography ===
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1e1b4b;
 }
 
-// ===================== 滚动条美化 =====================
+a {
+  color: #6366f1;
+  text-decoration: none;
+  transition: color 150ms ease;
+
+  &:hover {
+    color: #818cf8;
+  }
+}
+
+// === Scrollbar ===
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #c0c4cc;
-  border-radius: 3px;
+  background: #c7d2fe;
+  border-radius: 4px;
+
+  &:hover {
+    background: #a5b4fc;
+  }
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #909399;
-}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-// ===================== 通用布局 =====================
+// === Focus ===
+:focus-visible {
+  outline: 2.5px solid #818cf8;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+// === Selection ===
+::selection {
+  background: rgba(99, 102, 241, 0.15);
+  color: #1e1b4b;
+}
+
+// === Utility Classes ===
 .page-container {
   height: 100%;
   display: flex;
@@ -51,6 +91,74 @@ a {
 
 .page-card {
   background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(99, 102, 241, 0.04);
+  border: 1px solid #e0e7ff;
+}
+
+// === Markdown Content (rendered in chat) ===
+.rendered-markdown {
+  line-height: 1.75;
+  word-break: break-word;
+
+  h1, h2, h3, h4 {
+    margin: 1em 0 0.5em;
+    font-family: 'Nunito', sans-serif;
+  }
+
+  p { margin: 0.6em 0; }
+
+  ul, ol { padding-left: 1.5em; margin: 0.5em 0; }
+
+  li { margin: 0.25em 0; }
+
+  pre {
+    margin: 0.8em 0;
+    border-radius: 10px;
+    overflow-x: auto;
+  }
+
+  code {
+    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 0.9em;
+  }
+
+  p > code {
+    background: #ede9fe;
+    padding: 2px 6px;
+    border-radius: 5px;
+    color: #6366f1;
+  }
+
+  blockquote {
+    border-left: 3px solid #f59e0b;
+    padding-left: 1em;
+    margin: 0.8em 0;
+    color: #64748b;
+    background: #fffbeb;
+    border-radius: 0 8px 8px 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.8em 0;
+    font-size: 13px;
+  }
+
+  th, td {
+    border: 1px solid #e0e7ff;
+    padding: 8px 12px;
+    text-align: left;
+  }
+
+  th {
+    background: #f5f3ff;
+    font-weight: 600;
+  }
+
+  img {
+    max-width: 100%;
+    border-radius: 10px;
+  }
 }

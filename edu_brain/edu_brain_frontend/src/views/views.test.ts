@@ -36,7 +36,7 @@ describe('LoginView', () => {
   it('should render login form', async () => {
     const { default: LoginView } = await import('./LoginView.vue')
     const wrapper = mountView(LoginView)
-    expect(wrapper.find('input[placeholder="银行卡号"]').exists()).toBe(true)
+    expect(wrapper.find('input[placeholder="用户名"]').exists()).toBe(true)
     expect(wrapper.find('input[type="password"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('登 录')
     expect(wrapper.text()).toContain('去注册')
@@ -52,7 +52,7 @@ describe('RegisterView', () => {
   it('should render registration form', async () => {
     const { default: RegisterView } = await import('./RegisterView.vue')
     const wrapper = mountView(RegisterView)
-    expect(wrapper.find('input[placeholder*="银行卡号"]').exists()).toBe(true)
+    expect(wrapper.find('input[placeholder*="用户名"]').exists()).toBe(true)
     expect(wrapper.find('input[placeholder*="邮箱"]').exists()).toBe(true)
     expect(wrapper.find('input[placeholder*="确认密码"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('注 册')

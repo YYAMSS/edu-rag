@@ -26,7 +26,7 @@ marked.use({
   gfm: true,
   breaks: true,
   renderer: {
-    code(code: string, infostring: string): string {
+    code(code: string, infostring: string | undefined): string {
       const lang = (infostring || '').match(/^\S*/)?.[0] || ''
       const sourceCode = code.replace(/\n$/, '') || ''
       const highlighted = highlightCode(sourceCode, lang)

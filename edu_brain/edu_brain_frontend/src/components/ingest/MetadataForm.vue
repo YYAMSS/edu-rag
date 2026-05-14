@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import type { ContentType } from '@/types/ingest'
+import { CONTENT_TYPE_LABELS } from '@/types/ingest'
 import { searchCourses } from '@/api/query'
 
 const props = defineProps<{ contentType: ContentType }>()
@@ -17,12 +18,12 @@ const projectOptions = ref<Array<{ label: string; value: number }>>([])
 const courseLoading = ref(false)
 const projectLoading = ref(false)
 
-const contentTypeOptions: ContentType[] = ['课程介绍', '文档片段', '项目资料', '题目']
+const contentTypeOptions: ContentType[] = ['course_intro', 'doc_fragment', 'project_material', 'question']
 
 const showChapterName = computed(() =>
-  props.contentType === '课程介绍' || props.contentType === '文档片段',
+  props.contentType === 'course_intro' || props.contentType === 'doc_fragment',
 )
-const showQuestionBank = computed(() => props.contentType === '题目')
+const showQuestionBank = computed(() => props.contentType === 'question')
 
 async function remoteSearchCourse(query: string) {
   if (!query) {
@@ -83,7 +84,7 @@ watch([taskName, selectedCourse, selectedProject, chapterName, questionBankName]
     </el-form-item>
     <el-form-item label="内容类型" required>
       <el-select :model-value="contentType" disabled>
-        <el-option v-for="t in contentTypeOptions" :key="t" :label="t" :value="t" />
+        <el-option v-for="t in contentTypeOptions" :key="t" :label="CONTENT_TYPE_LABELS[t]" :value="t" />
       </el-select>
     </el-form-item>
     <el-form-item label="关联课程">

@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { nextTick } from 'vue'
 
 // ===================== useAuth tests =====================
 describe('useAuth utils', () => {

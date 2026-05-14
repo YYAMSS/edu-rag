@@ -1,10 +1,10 @@
 import apiClient from './index'
-import type { BatchUploadRequest } from '@/types/ingest'
+import type { BatchUploadRequest, UploadResponse } from '@/types/ingest'
 
 /** POST /api/v1/upload — multipart/form-data */
-export function uploadFiles(data: FormData): Promise<{ task_id: number }> {
+export function uploadFiles(data: FormData): Promise<UploadResponse> {
   return apiClient
-    .post('/upload', data, {
+    .post('/upload/', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     .then((res) => res.data)

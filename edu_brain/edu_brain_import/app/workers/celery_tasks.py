@@ -5,6 +5,15 @@ from app.graph.state import IngestionState
 from app.services.task_service import TaskService
 
 
+def _run_async(coro):
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop.run_until_complete(coro)
+
+
 @celery_app.task(name="run_ingestion_workflow")
 def run_ingestion_workflow(document_id: int):
     async def _run():
@@ -23,11 +32,11 @@ def run_ingestion_workflow(document_id: int):
             "error": "",
         }
         await ingestion_graph.ainvoke(state)
-    asyncio.run(_run())
+    _run_async(_run())
 
 
 @celery_app.task(name="retry_failed_documents")
 def retry_failed_documents(task_id: int):
     async def _retry():
         await TaskService.scan_and_retry(task_id)
-    asyncio.run(_retry())
+    _run_async(_retry())

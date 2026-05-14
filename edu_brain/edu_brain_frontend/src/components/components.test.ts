@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 
 // Suppress Element Plus warnings in tests
@@ -42,8 +42,8 @@ describe('ModeSwitch', () => {
   it('should render 4 tabs', async () => {
     const { default: ModeSwitch } = await import('./common/ModeSwitch.vue')
     const wrapper = mountWithPlugins(ModeSwitch, { props: { modelValue: 'knowledge_qa' } })
-    const tabs = wrapper.findAll('.el-tabs__item')
-    expect(tabs.length).toBeGreaterThanOrEqual(4)
+    const tabs = wrapper.findAll('.mode-tab')
+    expect(tabs.length).toBe(4)
   })
 })
 
@@ -54,7 +54,7 @@ describe('ChatMessage', () => {
     const wrapper = mountWithPlugins(ChatMessage, {
       props: { message: { id: '1', role: 'user', content: 'hello', timestamp: '2026-01-01' } },
     })
-    expect(wrapper.find('.msg-user').exists()).toBe(true)
+    expect(wrapper.find('.msg-row--user').exists()).toBe(true)
   })
 
   it('should render assistant message', async () => {
@@ -62,7 +62,7 @@ describe('ChatMessage', () => {
     const wrapper = mountWithPlugins(ChatMessage, {
       props: { message: { id: '1', role: 'assistant', content: 'hi', timestamp: '2026-01-01' } },
     })
-    expect(wrapper.find('.msg-assistant').exists()).toBe(true)
+    expect(wrapper.find('.msg-row--assistant').exists()).toBe(true)
   })
 
   it('should render system message', async () => {
@@ -70,7 +70,7 @@ describe('ChatMessage', () => {
     const wrapper = mountWithPlugins(ChatMessage, {
       props: { message: { id: '1', role: 'system', content: 'sys', timestamp: '2026-01-01' } },
     })
-    expect(wrapper.find('.msg-system').exists()).toBe(true)
+    expect(wrapper.find('.msg-row--system').exists()).toBe(true)
   })
 
   it('should show streaming cursor when isStreaming', async () => {
@@ -120,7 +120,7 @@ describe('CitationCard', () => {
   it('should not render when citations empty', async () => {
     const { default: CitationCard } = await import('./chat/CitationCard.vue')
     const wrapper = mountWithPlugins(CitationCard, { props: { citations: [] } })
-    expect(wrapper.html()).toBe('<!--v-if-->')
+    expect(wrapper.find('.citation-card').exists()).toBe(false)
   })
 })
 

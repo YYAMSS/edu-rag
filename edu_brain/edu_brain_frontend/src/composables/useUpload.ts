@@ -82,7 +82,7 @@ export function useUpload() {
 
       const result = await uploadApi.uploadFiles(formData)
       progress.value = 100
-      return result.task_id
+      return result
     } catch (err: unknown) {
       error.value = (err as Error).message || '上传失败'
       return null

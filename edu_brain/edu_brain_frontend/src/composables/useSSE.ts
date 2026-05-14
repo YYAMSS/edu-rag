@@ -9,7 +9,7 @@ export function useSSE() {
   const maxReconnects = 3
   let wasUserStopped = false
 
-  async function connect(url: string, callbacks: SSECallbacks) {
+  async function connect(url: string, callbacks: SSECallbacks, body?: unknown) {
     wasUserStopped = false
     abortController = new AbortController()
     isStreaming.value = true
@@ -24,6 +24,7 @@ export function useSSE() {
           Authorization: `Bearer ${token}`,
           Accept: 'text/event-stream',
         },
+        body: body ? JSON.stringify(body) : undefined,
         signal: abortController.signal,
       })
 

@@ -1,5 +1,6 @@
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.db.session import async_session_factory
 from app.models.task import IngestionTask, TaskStatus
 from app.models.document import Document, ParseStatus
 from app.core.exceptions import TaskNotFoundError
@@ -20,14 +21,27 @@ class TaskService:
         )
         docs = docs_result.scalars().all()
 
+        _order = [
+            "uploaded", "converting", "converted", "chunking", "chunked",
+            "extracting_entities", "extracted_entities", "storing_neo4j",
+            "embedding", "embedded", "storing_milvus", "success",
+        ]
         file_details = []
         for doc in docs:
+            st = doc.parse_status.value
+            if st == "failed":
+                progress = 0
+            elif st in _order:
+                progress = int((_order.index(st) + 1) / len(_order) * 100)
+            else:
+                progress = 0
             file_details.append({
-                "file_id": doc.id,
+                "document_id": doc.id,
                 "file_name": doc.file_name,
                 "status": doc.parse_status.value,
                 "stage": doc.parse_status.value,
-                "error_message": doc.parse_error,
+                "progress": status_progress.get(doc.parse_status.value, 0),
+                "error": doc.parse_error,
             })
 
         return {
@@ -83,27 +97,31 @@ class TaskService:
 
     @staticmethod
     async def update_task_progress(db: AsyncSession, task_id: int):
-        task = await db.get(IngestionTask, task_id)
-        if not task:
-            return
+        # 使用独立 session 确保读取最新数据
+        _db = async_session_factory()
+        try:
+            task = await _db.get(IngestionTask, task_id)
+            if not task:
+                return
 
-        result = await db.execute(
-            select(Document).where(Document.task_id == task_id)
-        )
-        docs = result.scalars().all()
+            result = await _db.execute(
+                select(Document).where(Document.task_id == task_id)
+            )
+            docs = result.scalars().all()
 
-        task.success_files = sum(1 for d in docs if d.parse_status == ParseStatus.success)
-        task.failed_files = sum(1 for d in docs if d.parse_status == ParseStatus.failed)
-        task.retry_files = sum(1 for d in docs if d.parse_status == ParseStatus.retrying)
+            task.success_files = sum(1 for d in docs if d.parse_status.value == ParseStatus.success.value)
+            task.failed_files = sum(1 for d in docs if d.parse_status.value == ParseStatus.failed.value)
 
-        if task.success_files == task.total_files:
-            task.status = TaskStatus.success
-        elif task.failed_files == task.total_files:
-            task.status = TaskStatus.failed
-        elif task.success_files > 0:
-            task.status = TaskStatus.partial_success
+            if task.success_files == task.total_files:
+                task.status = TaskStatus.success
+            elif task.failed_files == task.total_files:
+                task.status = TaskStatus.failed
+            elif task.success_files > 0:
+                task.status = TaskStatus.partial_success
 
-        await db.commit()
+            await _db.commit()
+        finally:
+            await _db.close()
 
     @staticmethod
     async def scan_and_retry(db: AsyncSession, task_id: int):

@@ -23,11 +23,17 @@ class ContentType(str, enum.Enum):
 
 
 class ParseStatus(str, enum.Enum):
-    pending = "pending"
+    uploaded = "uploaded"
     converting = "converting"
+    converted = "converted"
     chunking = "chunking"
-    extracting = "extracting"
+    chunked = "chunked"
+    extracting_entities = "extracting_entities"
+    extracted_entities = "extracted_entities"
     embedding = "embedding"
+    embedded = "embedded"
+    storing_milvus = "storing_milvus"
+    storing_neo4j = "storing_neo4j"
     success = "success"
     failed = "failed"
     retrying = "retrying"
@@ -61,7 +67,7 @@ class Document(Base, TimestampMixin):
     question_bank_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     parse_status: Mapped[ParseStatus] = mapped_column(
-        Enum(ParseStatus), default=ParseStatus.pending, nullable=False, index=True
+        Enum(ParseStatus), default=ParseStatus.uploaded, nullable=False, index=True
     )
     parse_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)

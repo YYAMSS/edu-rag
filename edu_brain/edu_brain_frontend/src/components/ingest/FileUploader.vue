@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { validateFileFormat, validateFileSize, validateFileCount } from '@/composables/useUpload'
 import { formatFileSize } from '@/utils/format'
 import { ElMessage } from 'element-plus'
+import { UploadFilled, Document, Close } from '@element-plus/icons-vue'
 
 const props = defineProps<{ files: File[] }>()
 const emit = defineEmits<{ 'update:files': [files: File[]]; upload: [] }>()
@@ -37,9 +38,9 @@ function processFiles(newFiles: File[]) {
 
   for (const f of newFiles) {
     if (!validateFileFormat(f)) { ElMessage.warning(`${f.name}: 不支持的格式`); continue }
-    if (!validateFileSize(f)) { ElMessage.warning(`${f.name}: 超过 50MB`); continue }
+    if (!validateFileSize(f)) { ElMessage.warning(`${f.name}: 超过 50MB 限制`); continue }
     if (!validateFileCount(props.files.length + validFiles.length + 1)) {
-      ElMessage.warning('最多上传 20 个文件')
+      ElMessage.warning('单次最多上传 20 个文件')
       break
     }
     validFiles.push(f)
@@ -60,49 +61,158 @@ function remove(index: number) {
 <template>
   <div
     class="file-uploader"
-    :class="{ 'drag-over': dragOver }"
+    :class="{ 'is-dragover': dragOver }"
     @dragenter="onDragEnter"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
     @drop="onDrop"
     @click="onClick"
   >
-    <el-icon :size="40"><UploadFilled /></el-icon>
-    <p>拖拽文件到此处，或点击选择</p>
-    <p class="upload-hint">支持 PDF, Word, PPT, MD, TXT, HTML, 图片 | 单文件 ≤ 50MB，单次 ≤ 20 个</p>
+    <div class="upload-icon">
+      <el-icon :size="40"><UploadFilled /></el-icon>
+    </div>
+    <p class="upload-title">拖拽文件到此处，或点击选择</p>
+    <p class="upload-hint">支持 PDF、Word、PPT、Markdown、TXT、HTML、图片</p>
+    <p class="upload-limit">单文件 ≤ 50MB · 单次最多 20 个文件</p>
     <input ref="fileInput" type="file" multiple hidden @change="onFileChange" />
   </div>
 
   <div v-if="files.length" class="file-list">
+    <div class="file-list-header">
+      <span>已选文件 ({{ files.length }})</span>
+      <span class="file-total-size">{{ formatFileSize(files.reduce((s, f) => s + f.size, 0)) }}</span>
+    </div>
     <div v-for="(f, i) in files" :key="i" class="file-item">
-      <el-icon><Document /></el-icon>
+      <el-icon :size="17"><Document /></el-icon>
       <span class="file-name">{{ f.name }}</span>
       <span class="file-size">{{ formatFileSize(f.size) }}</span>
-      <el-button text type="danger" size="small" @click.stop="remove(i)">移除</el-button>
+      <el-button
+        :icon="Close"
+        text
+        size="small"
+        class="file-remove"
+        @click.stop="remove(i)"
+      />
     </div>
   </div>
 </template>
 
 <style scoped>
 .file-uploader {
-  border: 2px dashed #dcdfe6;
-  border-radius: 8px;
-  padding: 40px;
+  border: 2px dashed #c7d2fe;
+  border-radius: 16px;
+  padding: 42px 24px;
   text-align: center;
   cursor: pointer;
-  transition: all 0.3s;
-  color: #909399;
+  transition: all 250ms ease;
+  background: #faf9ff;
 }
-.file-uploader.drag-over {
-  border-color: #409eff;
-  background: rgba(64, 158, 255, 0.05);
+
+.file-uploader:hover {
+  border-color: #818cf8;
+  background: #f5f3ff;
 }
-.upload-hint { font-size: 12px; margin-top: 8px; }
-.file-list { margin-top: 12px; }
+
+.file-uploader.is-dragover {
+  border-color: #6366f1;
+  background: rgba(99, 102, 241, 0.04);
+  transform: scale(1.01);
+}
+
+.upload-icon {
+  color: #a5b4fc;
+  margin-bottom: 14px;
+  transition: color 250ms ease;
+}
+
+.file-uploader:hover .upload-icon,
+.file-uploader.is-dragover .upload-icon {
+  color: #6366f1;
+}
+
+.upload-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-bottom: 6px;
+}
+
+.upload-hint {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.upload-limit {
+  font-size: 12px;
+  color: #a5b4c3;
+}
+
+/* --- File List --- */
+.file-list {
+  margin-top: 14px;
+  background: #ffffff;
+  border: 1px solid #e0e7ff;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.file-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e1b4b;
+  background: #f5f3ff;
+  border-bottom: 1px solid #ede9fe;
+}
+
+.file-total-size {
+  font-weight: 400;
+  color: #64748b;
+  font-size: 12px;
+}
+
 .file-item {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; background: #f5f7fa; border-radius: 6px; margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  color: #64748b;
+  transition: background 150ms ease;
 }
-.file-name { flex: 1; font-size: 13px; }
-.file-size { font-size: 12px; color: #909399; }
+
+.file-item:hover {
+  background: #faf9ff;
+}
+
+.file-item + .file-item {
+  border-top: 1px solid #f5f3ff;
+}
+
+.file-name {
+  flex: 1;
+  font-size: 13px;
+  color: #1e1b4b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  font-size: 12px;
+  color: #a5b4c3;
+  flex-shrink: 0;
+}
+
+.file-remove {
+  color: #a5b4c3;
+  flex-shrink: 0;
+}
+
+.file-remove:hover {
+  color: #ef4444;
+}
 </style>
